@@ -126,6 +126,17 @@ if [ "$INTERACTIF" = 1 ]; then
   sleep 2; adb exec-out screencap -p >"$DOSSIER/portrait.png"
   note "![portrait](portrait.png)"
   read -rp "Remets-le en paysage, puis Entrée… " _
+  # Fond d'écran en photo : une image de test est déposée dans Téléchargements.
+  if [ -f "$RACINE/design/wallpapers/aube-lac.jpg" ]; then
+    adb push "$RACINE/design/wallpapers/aube-lac.jpg" /sdcard/Download/portal-test-fond.jpg >/dev/null
+    sh_ am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/portal-test-fond.jpg >/dev/null 2>&1
+  fi
+  sh_ am start -n "$ACTIVITE" --es ecran reglages >/dev/null; sleep 2
+  read -rp "Réglages, Thème et fond, Mes photos, Ajouter : choisis portal-test-fond.jpg dans Téléchargements, puis Entrée… " _
+  adb exec-out screencap -p >"$DOSSIER/fond-photo.png"
+  note "![fond photo](fond-photo.png)"
+  read -rp "La photo est-elle devenue le fond d'écran ? (o/n) " r
+  [ "$r" = o ] && reussi "Import d'une photo de fond" || echoue "Import de photo : le sélecteur d'Android ne renvoie pas l'image"
 fi
 
 note ""

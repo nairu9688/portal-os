@@ -229,3 +229,12 @@ select {
 .tremble {
   animation: tremble 0.3s ease-in-out infinite;
 }
+
+/* Fondu entre deux fonds d'écran */
+@keyframes fondu-fond {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.fondu-fond {
+  animation: fondu-fond 800ms ease both;
+}

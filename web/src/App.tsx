@@ -4,7 +4,8 @@ import { activerNuit, aller, navigation, reglages } from "./lib/etat";
 import { brancherRoutines } from "./lib/actions";
 import type { Ecran } from "./lib/types";
 import { BarreBas, BarreHaut } from "./ui/Chrome";
-import { Fond } from "./ui/Fond";
+import { Fond, useFondEffectif } from "./ui/Fond";
+import { photosFond } from "./lib/fonds";
 import { Accueil } from "./screens/Accueil";
 import { Apps } from "./screens/Apps";
 import { NowPlaying } from "./screens/NowPlaying";
@@ -62,6 +63,10 @@ export function App() {
   const r = reglages.use();
   const nav = navigation.use();
   const scene = useScene();
+  const photos = photosFond.use();
+  // Cadre photo en portrait : les photos importées défilent, quel que soit le fond choisi.
+  const fondDemande = scene.portrait && r.portrait === "cadre" && photos.length > 0 ? "photos" : r.fond;
+  const fondEffectif = useFondEffectif(fondDemande, r.diaporamaMinutes);
 
   useEffect(() => {
     lireAdresse();
@@ -94,7 +99,7 @@ export function App() {
         style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}
         data-testid="scene"
       >
-        <Fond fond={r.fond} theme={r.theme} />
+        <Fond fond={fondEffectif} theme={r.theme} voile={r.voileFond} />
         {scene.portrait ? (
           <Portrait />
         ) : nav.modifier && nav.ecran === "accueil" ? (

@@ -22,7 +22,7 @@ de `design/screens/`.
 | Mode nuit et routines | extras `nuit` et `routine` (comme une vraie alarme) |
 | Erreurs JavaScript | messages `chromium` du journal |
 | Fluidité et mémoire | `dumpsys gfxinfo`, `dumpsys meminfo` |
-| AirPlay, paroles, portrait | étapes guidées avec `--interactif` |
+| AirPlay, paroles, portrait, photo de fond | étapes guidées avec `--interactif` |
 
 ## Commandes utiles
 

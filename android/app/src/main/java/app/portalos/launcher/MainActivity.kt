@@ -14,6 +14,9 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.net.Uri
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -30,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var bridge: PortalBridge
     private var dejaAuPremierPlan = false
+    private var choixFichier: ValueCallback<Array<Uri>>? = null
 
     /** Installation ou suppression d'une app : la grille Apps se met à jour. */
     private val surPaquets = object : BroadcastReceiver() {
@@ -52,7 +56,7 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             settings.allowFileAccess = false
-            settings.allowContentAccess = false
+            settings.allowContentAccess = true // photos choisies dans le sélecteur (content://)
             settings.textZoom = 100
             setBackgroundColor(0xFF1B2230.toInt())
             webViewClient = object : WebViewClient() {
@@ -61,6 +65,30 @@ class MainActivity : Activity() {
 
                 override fun onPageFinished(view: WebView, url: String) {
                     EvenementsWeb.pageChargee()
+                }
+            }
+            // <input type="file"> : choix d'une photo de fond dans le sélecteur d'Android.
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    view: WebView,
+                    callback: ValueCallback<Array<Uri>>,
+                    params: FileChooserParams,
+                ): Boolean {
+                    choixFichier?.onReceiveValue(null)
+                    choixFichier = callback
+                    val intent = Intent(Intent.ACTION_GET_CONTENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("image/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                    return try {
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(Intent.createChooser(intent, "Choisir une photo"), CHOIX_PHOTO)
+                        true
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Aucun sélecteur de fichiers", e)
+                        choixFichier = null
+                        false
+                    }
                 }
             }
             addJavascriptInterface(bridge, "PortalNative")
@@ -141,6 +169,18 @@ class MainActivity : Activity() {
         }
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != CHOIX_PHOTO) return super.onActivityResult(requestCode, resultCode, data)
+        val uris = mutableListOf<Uri>()
+        if (resultCode == RESULT_OK && data != null) {
+            data.clipData?.let { c -> for (i in 0 until c.itemCount) uris += c.getItemAt(i).uri }
+            if (uris.isEmpty()) data.data?.let { uris += it }
+        }
+        choixFichier?.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
+        choixFichier = null
+    }
+
     /** Un launcher ne se ferme pas sur « retour » : on revient à l'accueil web. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
@@ -158,6 +198,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val TAG = "PortalOS"
+        private const val CHOIX_PHOTO = 41
         const val START_URL = "https://appassets.androidplatform.net/assets/web/index.html"
     }
 }

@@ -58,6 +58,7 @@ interface NativeRaw {
   shareText(pkg: string, text: string): boolean;
   storageGet(key: string): string | null;
   storageSet(key: string, value: string): void;
+  storageRemove(key: string): void;
   setBrightness(value: number): void;
   setOrientation(mode: string): void;
   scheduleRoutines(json: string): void;
@@ -189,6 +190,7 @@ const simulation: NativeRaw = {
   },
   storageGet: (k) => localStorage.getItem("portal:" + k),
   storageSet: (k, v) => localStorage.setItem("portal:" + k, v),
+  storageRemove: (k) => localStorage.removeItem("portal:" + k),
   setBrightness: (v) => console.info("[simulation] luminosité", v),
   setOrientation: (m) => console.info("[simulation] orientation", m),
   scheduleRoutines: (json) => console.info("[simulation] routines", JSON.parse(json)),
@@ -233,6 +235,7 @@ export const bridge = {
   shareText: (pkg: string, text: string): boolean => n.shareText(pkg, text),
   storageGet: (key: string): string | null => n.storageGet(key),
   storageSet: (key: string, value: string) => n.storageSet(key, value),
+  storageRemove: (key: string) => n.storageRemove(key),
   /** 0 à 1 ; -1 rend la main au réglage système. */
   setBrightness: (value: number) => n.setBrightness(value),
   setOrientation: (mode: "auto" | "paysage" | "portrait") => n.setOrientation(mode),

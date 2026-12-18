@@ -6,7 +6,14 @@ import { EPREUVES_EXEMPLE, ROUTINES_PAR_DEFAUT, TACHES_EXEMPLE } from "../data/e
 
 export interface Reglages {
   theme: Theme;
-  fond: "auto" | "verre-graphite" | "aube-lac";
+  /** Voir lib/fonds.ts : image fournie, couleur, dégradé, photo ou diaporama. */
+  fond: string;
+  /** Voile sombre sur le fond, pour la lisibilité. */
+  voileFond: "auto" | "aucun" | "leger" | "fort";
+  /** Durée d'affichage de chaque photo en mode alterné, en minutes. */
+  diaporamaMinutes: number;
+  /** Dernière couleur personnalisée choisie. */
+  couleurPerso: string;
   prenom: string;
   ville: { nom: string; lat: number; lon: number };
   /** Décalage des paroles, en ms (positif = paroles en avance). */
@@ -38,6 +45,9 @@ export interface Reglages {
 export const REGLAGES_PAR_DEFAUT: Reglages = {
   theme: "verre",
   fond: "auto",
+  voileFond: "auto",
+  diaporamaMinutes: 10,
+  couleurPerso: "#4A5D8C",
   prenom: "Naïm",
   ville: { nom: "Versailles", lat: 48.8049, lon: 2.1204 },
   decalageParoles: 0,

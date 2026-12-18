@@ -149,12 +149,33 @@ class PortalBridge(private val activity: Activity) {
 
     private val prefs by lazy { activity.getSharedPreferences("portal", Context.MODE_PRIVATE) }
 
+    /**
+     * Les clés « photo/… » (photos de fond, plusieurs centaines de Ko chacune)
+     * vont dans des fichiers à part, pour ne pas alourdir les SharedPreferences.
+     */
+    private fun fichierPhoto(key: String): java.io.File? {
+        if (!key.startsWith("photo/")) return null
+        val nom = key.removePrefix("photo/")
+        if (!nom.matches(Regex("[A-Za-z0-9_-]{1,64}"))) return null
+        return java.io.File(activity.filesDir, "fonds").apply { mkdirs() }.resolve(nom)
+    }
+
     @JavascriptInterface
-    fun storageGet(key: String): String? = prefs.getString(key, null)
+    fun storageGet(key: String): String? {
+        fichierPhoto(key)?.let { return if (it.exists()) it.readText() else null }
+        return prefs.getString(key, null)
+    }
 
     @JavascriptInterface
     fun storageSet(key: String, value: String) {
+        fichierPhoto(key)?.let { it.writeText(value); return }
         prefs.edit().putString(key, value).apply()
+    }
+
+    @JavascriptInterface
+    fun storageRemove(key: String) {
+        fichierPhoto(key)?.let { it.delete(); return }
+        prefs.edit().remove(key).apply()
     }
 
     /* ---------------- Écran ---------------- */

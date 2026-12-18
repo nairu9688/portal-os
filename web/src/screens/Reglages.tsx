@@ -1,12 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { ImagePlus, Pipette, Plus, Trash2 } from "lucide-react";
 import { bridge, estSurAppareil } from "../lib/bridge";
 import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, reglages, souvenirs, type Reglages as R } from "../lib/etat";
 import { invaliderRessource } from "../lib/ressource";
 import { uid } from "../lib/store";
 import type { IA } from "../lib/types";
 import { Bouton, BoutonRond, cx, EnTete, Interrupteur, Panneau, Segments } from "../ui/base";
-import { fondPour } from "../ui/Fond";
+import { COULEURS, DEGRADES, IMAGES, importerPhoto, MAX_PHOTOS, photosFond, styleFond, supprimerPhoto } from "../lib/fonds";
 
 type Section = "apparence" | "accueil" | "sources" | "assistant" | "memoire" | "ecran" | "appareil";
 
@@ -62,13 +62,195 @@ function ChampSource({ titre, texte, cle, placeholder }: { titre: string; texte:
   );
 }
 
+type OngletFond = "images" | "couleurs" | "photos";
+
+function Vignette({ actif, onClick, style, nom, testId, children }: { actif: boolean; onClick: () => void; style: CSSProperties; nom: string; testId?: string; children?: ReactNode }) {
+  return (
+    <button onClick={onClick} className="appui flex flex-col gap-2 text-left" data-testid={testId} aria-pressed={actif}>
+      <span className={cx("relative block h-[110px] w-[176px] rounded-[18px] bg-cover bg-center", actif ? "ring-4 ring-white" : "ring-1 ring-white/20")} style={style}>
+        {children}
+      </span>
+      <span className="text-[18px] font-medium">{nom}</span>
+    </button>
+  );
+}
+
+function ChoixFond() {
+  const r = reglages.use();
+  const photos = photosFond.use();
+  const [onglet, setOnglet] = useState<OngletFond>(() =>
+    r.fond.startsWith("photo") ? "photos" : r.fond.startsWith("couleur:") || r.fond.startsWith("degrade:") ? "couleurs" : "images",
+  );
+  const [message, setMessage] = useState("");
+  const [enCours, setEnCours] = useState(false);
+
+  async function ajouter(fichiers: FileList | null) {
+    if (!fichiers?.length) return;
+    setEnCours(true);
+    setMessage("");
+    let dernier = "";
+    try {
+      for (const f of Array.from(fichiers)) dernier = await importerPhoto(f);
+      if (dernier) maj({ fond: "photo:" + dernier });
+    } catch (e) {
+      setMessage((e as Error).message);
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4 border-b border-white/10 py-4">
+      <div className="flex items-center justify-between">
+        <span className="text-[21px] font-semibold">Fond d'écran</span>
+        <Segments
+          options={[
+            { valeur: "images", libelle: "Images" },
+            { valeur: "couleurs", libelle: "Couleurs" },
+            { valeur: "photos", libelle: "Mes photos" },
+          ]}
+          valeur={onglet}
+          onChange={setOnglet}
+        />
+      </div>
+
+      {onglet === "images" && (
+        <div className="flex flex-wrap gap-4">
+          {IMAGES.map((f) => (
+            <Vignette key={f.id} actif={r.fond === f.id} onClick={() => maj({ fond: f.id })} style={styleFond(f.id, r.theme)} nom={f.nom} />
+          ))}
+        </div>
+      )}
+
+      {onglet === "couleurs" && (
+        <>
+          <span className="texte-2 text-[18px]">Dégradés</span>
+          <div className="flex flex-wrap gap-4">
+            {DEGRADES.map((d) => (
+              <Vignette key={d.id} actif={r.fond === "degrade:" + d.id} onClick={() => maj({ fond: "degrade:" + d.id })} style={{ backgroundImage: d.css }} nom={d.nom} testId={`degrade-${d.id}`} />
+            ))}
+          </div>
+          <span className="texte-2 text-[18px]">Couleurs unies</span>
+          <div className="flex flex-wrap gap-3">
+            {COULEURS.map((c) => (
+              <button
+                key={c.couleur}
+                onClick={() => maj({ fond: "couleur:" + c.couleur })}
+                className="appui flex w-[84px] flex-col items-center gap-2"
+                aria-pressed={r.fond === "couleur:" + c.couleur}
+                data-testid={`couleur-${c.nom}`}
+              >
+                <span className={cx("block h-[64px] w-[64px] rounded-full", r.fond === "couleur:" + c.couleur ? "ring-4 ring-white" : "ring-1 ring-white/25")} style={{ backgroundColor: c.couleur }} />
+                <span className="text-[17px]">{c.nom}</span>
+              </button>
+            ))}
+            <label className="appui relative flex w-[84px] cursor-pointer flex-col items-center gap-2" data-testid="couleur-perso">
+              <span
+                className={cx("flex h-[64px] w-[64px] items-center justify-center rounded-full", r.fond === "couleur:" + r.couleurPerso ? "ring-4 ring-white" : "ring-1 ring-white/25")}
+                style={{ backgroundColor: r.couleurPerso }}
+              >
+                <Pipette size={26} strokeWidth={1.6} />
+              </span>
+              <span className="text-[17px]">Autre</span>
+              <input
+                type="color"
+                aria-label="Choisir une autre couleur"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                value={r.couleurPerso}
+                onChange={(e) => maj({ couleurPerso: e.target.value.toUpperCase(), fond: "couleur:" + e.target.value.toUpperCase() })}
+              />
+            </label>
+          </div>
+        </>
+      )}
+
+      {onglet === "photos" && (
+        <>
+          <div className="flex flex-wrap gap-4">
+            {photos.map((id, i) => (
+              <div key={id} className="relative">
+                <Vignette actif={r.fond === "photo:" + id} onClick={() => maj({ fond: "photo:" + id })} style={styleFond("photo:" + id, r.theme)} nom={`Photo ${i + 1}`} testId="photo-fond" />
+                <BoutonRond
+                  label={`Supprimer la photo ${i + 1}`}
+                  className="!absolute right-[-10px] top-[-10px] bg-black/60"
+                  onClick={() => {
+                    if (r.fond === "photo:" + id) maj({ fond: "auto" });
+                    supprimerPhoto(id);
+                  }}
+                >
+                  <Trash2 size={24} strokeWidth={1.6} />
+                </BoutonRond>
+              </div>
+            ))}
+            {photos.length < MAX_PHOTOS && (
+              <label className="appui relative flex cursor-pointer flex-col gap-2" data-testid="ajouter-photo">
+                <span className="creux flex h-[110px] w-[176px] flex-col items-center justify-center gap-1 rounded-[18px] border-2 border-dashed border-white/30">
+                  <ImagePlus size={34} strokeWidth={1.5} />
+                </span>
+                <span className="text-[18px] font-medium">{enCours ? "Import…" : "Ajouter"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  aria-label="Ajouter des photos"
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  onChange={(e) => {
+                    void ajouter(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          {message && <span className="text-[18px] text-[#FFB4A8]">{message}</span>}
+          {photos.length === 0 && (
+            <span className="texte-2 text-[18px] leading-[24px]">
+              Sur le Portal, le sélecteur d'Android s'ouvre. Pour y mettre des photos depuis l'ordinateur : adb push photo.jpg /sdcard/Download/
+            </span>
+          )}
+          {photos.length >= 2 && (
+            <>
+              <Ligne titre="Faire défiler mes photos" texte="Une photo différente à intervalle régulier">
+                <Interrupteur label="Faire défiler mes photos" actif={r.fond === "photos"} onChange={(v) => maj({ fond: v ? "photos" : "photo:" + photos[0] })} />
+              </Ligne>
+              {r.fond === "photos" && (
+                <Ligne titre="Changer de photo toutes les">
+                  <Segments
+                    options={[
+                      { valeur: "5", libelle: "5 min" },
+                      { valeur: "10", libelle: "10 min" },
+                      { valeur: "30", libelle: "30 min" },
+                      { valeur: "60", libelle: "1 h" },
+                    ]}
+                    valeur={String(r.diaporamaMinutes)}
+                    onChange={(v) => maj({ diaporamaMinutes: Number(v) })}
+                  />
+                </Ligne>
+              )}
+            </>
+          )}
+          {photos.length > 0 && <span className="texte-3 text-[17px]">En portrait, le cadre photo fait défiler ces photos.</span>}
+        </>
+      )}
+
+      <Ligne titre="Voile de lisibilité" texte="Assombrit le fond pour que le texte reste lisible">
+        <Segments
+          options={[
+            { valeur: "auto", libelle: "Auto" },
+            { valeur: "aucun", libelle: "Aucun" },
+            { valeur: "leger", libelle: "Léger" },
+            { valeur: "fort", libelle: "Fort" },
+          ]}
+          valeur={r.voileFond}
+          onChange={(voileFond) => maj({ voileFond })}
+        />
+      </Ligne>
+    </div>
+  );
+}
+
 function Apparence() {
   const r = reglages.use();
-  const fonds: { id: R["fond"]; nom: string }[] = [
-    { id: "auto", nom: "Selon le thème" },
-    { id: "verre-graphite", nom: "Graphite" },
-    { id: "aube-lac", nom: "Lac à l'aube" },
-  ];
   return (
     <>
       <Ligne titre="Thème" texte="Verre : panneaux de verre. Aube : panneaux sombres et horloge arrondie.">
@@ -81,20 +263,7 @@ function Apparence() {
           onChange={(theme) => maj({ theme })}
         />
       </Ligne>
-      <div className="flex flex-col gap-3 border-b border-white/10 py-4">
-        <span className="text-[21px] font-semibold">Fond d'écran</span>
-        <div className="flex gap-4">
-          {fonds.map((f) => (
-            <button key={f.id} onClick={() => maj({ fond: f.id })} className="appui flex flex-col gap-2 text-left">
-              <span
-                className={cx("h-[130px] w-[208px] rounded-[20px] bg-cover bg-center", r.fond === f.id ? "ring-4 ring-white" : "ring-1 ring-white/20")}
-                style={{ backgroundImage: `url(${fondPour(f.id, r.theme)})` }}
-              />
-              <span className="text-[18px] font-medium">{f.nom}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+      <ChoixFond />
       <Ligne titre="Prénom" texte="Pour la salutation de l'horloge">
         <input className="champ !w-[260px]" value={r.prenom} onChange={(e) => maj({ prenom: e.target.value })} />
       </Ligne>

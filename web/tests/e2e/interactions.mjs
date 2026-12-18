@@ -125,6 +125,38 @@ await etape("mode nuit : un toucher en sort", async () => {
   assert.equal(await page.getByTestId("nuit").count(), 0);
 });
 
+await etape("fond : un dégradé, puis une couleur unie", async () => {
+  await page.goto(BASE + "?ecran=reglages");
+  await page.getByRole("tab", { name: "Couleurs" }).click();
+  await page.getByTestId("degrade-crepuscule").click();
+  await page.locator('[data-testid="fond"][data-fond="degrade:crepuscule"]').waitFor();
+  await page.getByTestId("couleur-Sapin").click();
+  await page.locator('[data-testid="fond"][data-fond="couleur:#2E4A3E"]').waitFor();
+});
+
+await etape("fond : importer deux photos et les faire défiler", async () => {
+  await page.getByRole("tab", { name: "Mes photos" }).click();
+  const photo = new URL("../../../design/wallpapers/aube-lac.jpg", import.meta.url).pathname;
+  await page.getByLabel("Ajouter des photos").setInputFiles([photo, photo]);
+  await page.getByTestId("photo-fond").nth(1).waitFor();
+  await page.locator('[data-testid="fond"][data-fond^="photo:"]').first().waitFor();
+  assert.ok((await page.getByTestId("voile").count()) === 1, "voile automatique sur une photo");
+  await page.getByRole("switch", { name: "Faire défiler mes photos" }).click();
+  const r = await page.evaluate(() => JSON.parse(localStorage.getItem("portal:reglages")));
+  assert.equal(r.fond, "photos");
+});
+
+await etape("fond : supprimer les photos ramène l'image du thème", async () => {
+  await page.getByRole("button", { name: "Supprimer la photo 2" }).click();
+  await page.getByRole("button", { name: "Supprimer la photo 1" }).click();
+  assert.equal(await page.getByTestId("photo-fond").count(), 0);
+  await page.locator('[data-testid="fond"][data-fond="auto"]').waitFor();
+  const restes = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("portal:photo/")));
+  assert.deepEqual(restes, []);
+  await page.reload();
+  await page.locator('[data-testid="fond"]').first().waitFor();
+});
+
 await navigateur.close();
 assert.deepEqual(erreurs, [], "erreurs JavaScript : " + erreurs.join(" | "));
 console.log("Parcours terminé sans erreur");
