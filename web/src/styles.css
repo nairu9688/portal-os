@@ -1,0 +1,231 @@
+@import "@fontsource/inter/latin-300.css";
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/inter/latin-700.css";
+@import "@fontsource/m-plus-rounded-1c/latin-300.css";
+@import "@fontsource/m-plus-rounded-1c/latin-500.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------ */
+/* Thèmes : seule la matière des panneaux change.                      */
+/* ------------------------------------------------------------------ */
+
+:root {
+  --marine: 27, 42, 92;
+}
+
+[data-theme="verre"] {
+  --texte: #ffffff;
+  --texte-2: rgba(255, 255, 255, 0.7);
+  --texte-3: rgba(255, 255, 255, 0.55);
+  --panneau: rgba(255, 255, 255, 0.12);
+  --panneau-fort: rgba(255, 255, 255, 0.2);
+  --bord: rgba(255, 255, 255, 0.3);
+  --ombre: inset 0 1px 1px rgba(255, 255, 255, 0.55), 0 16px 48px rgba(5, 10, 30, 0.35);
+  --ombre-accent: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 16px 48px rgba(5, 10, 40, 0.4);
+  --flou: 40px;
+  --rayon: 40px;
+  --rayon-interne: 28px;
+  --accent: rgba(var(--marine), 0.85);
+  --capsule: rgba(255, 255, 255, 0.14);
+  --capsule-bord: rgba(255, 255, 255, 0.35);
+  --actif-fond: #ffffff;
+  --actif-texte: #1b2230;
+  --creux: rgba(0, 0, 0, 0.2);
+  --horloge-famille: "Inter";
+  --horloge-graisse: 600;
+  --horloge-espacement: -0.044em;
+}
+
+[data-theme="aube"] {
+  --texte: #fff8f0;
+  --texte-2: rgba(255, 248, 240, 0.6);
+  --texte-3: rgba(255, 248, 240, 0.5);
+  --panneau: rgba(30, 28, 40, 0.45);
+  --panneau-fort: rgba(30, 28, 40, 0.6);
+  --bord: rgba(255, 255, 255, 0.14);
+  --ombre: none;
+  --ombre-accent: none;
+  --flou: 24px;
+  --rayon: 28px;
+  --rayon-interne: 20px;
+  --accent: rgba(var(--marine), 0.9);
+  --capsule: rgba(30, 28, 40, 0.5);
+  --capsule-bord: rgba(255, 255, 255, 0.14);
+  --actif-fond: #1b2a5c;
+  --actif-texte: #ffffff;
+  --creux: rgba(0, 0, 0, 0.2);
+  --horloge-famille: "M PLUS Rounded 1c";
+  --horloge-graisse: 300;
+  --horloge-espacement: -0.03em;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  background: #1b2230;
+  color: var(--texte, #fff);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 20px;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+input,
+textarea,
+select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+@layer components {
+  .panneau {
+    background: var(--panneau);
+    border: 1px solid var(--bord);
+    border-radius: var(--rayon);
+    box-shadow: var(--ombre);
+    -webkit-backdrop-filter: blur(var(--flou));
+    backdrop-filter: blur(var(--flou));
+    color: var(--texte);
+  }
+  .panneau-accent {
+    background: var(--accent);
+    box-shadow: var(--ombre-accent);
+  }
+  .capsule {
+    background: var(--capsule);
+    border: 1px solid var(--capsule-bord);
+    border-radius: 9999px;
+    box-shadow: var(--ombre);
+    -webkit-backdrop-filter: blur(var(--flou));
+    backdrop-filter: blur(var(--flou));
+  }
+  .actif {
+    background: var(--actif-fond);
+    color: var(--actif-texte);
+  }
+  .texte-2 {
+    color: var(--texte-2);
+  }
+  .texte-3 {
+    color: var(--texte-3);
+  }
+  .creux {
+    background: var(--creux);
+  }
+  .titre-widget {
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: 600;
+  }
+  .horloge {
+    font-family: var(--horloge-famille), Inter, sans-serif;
+    font-weight: var(--horloge-graisse);
+    letter-spacing: var(--horloge-espacement);
+    font-variant-numeric: tabular-nums;
+  }
+  .cible {
+    min-height: 56px;
+    min-width: 56px;
+  }
+  /* Agrandit la zone tactile à 56 px de haut sans changer le dessin. */
+  .cible-etendue {
+    position: relative;
+  }
+  .cible-etendue::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 56px;
+    transform: translateY(-50%);
+  }
+  .appui {
+    transition: transform 0.12s ease, opacity 0.12s ease;
+  }
+  .appui:active {
+    transform: scale(0.97);
+    opacity: 0.85;
+  }
+  .defile {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .defile::-webkit-scrollbar {
+    display: none;
+  }
+  .champ {
+    background: var(--creux);
+    border: 1px solid var(--bord);
+    border-radius: 18px;
+    color: var(--texte);
+    padding: 12px 18px;
+    min-height: 56px;
+    font-size: 20px;
+    outline: none;
+    width: 100%;
+  }
+  .champ:focus {
+    border-color: rgba(255, 255, 255, 0.6);
+  }
+}
+
+/* Effets allégés : coupe les flous si le GPU du Portal peine. */
+[data-leger="true"] .panneau,
+[data-leger="true"] .capsule {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-leger="true"][data-theme="verre"] .panneau,
+[data-leger="true"][data-theme="verre"] .capsule {
+  background: rgba(60, 66, 84, 0.82);
+}
+[data-leger="true"][data-theme="aube"] .panneau,
+[data-leger="true"][data-theme="aube"] .capsule {
+  background: rgba(40, 36, 52, 0.82);
+}
+[data-leger="true"] .panneau-accent {
+  background: rgba(var(--marine), 0.95);
+}
+
+@keyframes apparition {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.apparition {
+  animation: apparition 0.25s ease both;
+}
+
+@keyframes tremble {
+  0%,
+  100% {
+    transform: rotate(-0.4deg);
+  }
+  50% {
+    transform: rotate(0.4deg);
+  }
+}
+.tremble {
+  animation: tremble 0.3s ease-in-out infinite;
+}

@@ -1,0 +1,275 @@
+import { useState } from "react";
+import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Mic, SendHorizontal, Sun } from "lucide-react";
+import type { WidgetProps } from "./types";
+import { reglages } from "../lib/etat";
+import { useMaintenant } from "../lib/horloge";
+import { dateLongue, heure, heure2, salutation, JOURS } from "../lib/temps";
+import { familleMeteo, libelleMeteo, useMeteo, type FamilleMeteo } from "../lib/meteo";
+import { useAnki, useAgenda, useBrief } from "../lib/sources";
+import { envoyer, resumeDuJour } from "../lib/assistant";
+import { cx, Exemple, Segments } from "../ui/base";
+import type { IA } from "../lib/types";
+
+/* ---------------- Horloge ---------------- */
+
+export function Horloge({ taille }: WidgetProps) {
+  const maintenant = useMaintenant("seconde");
+  const { prenom } = reglages.use();
+  const anki = useAnki().data;
+  const meteo = useMeteo().data;
+  const resume = anki ? `${anki.dues} cartes · série ${anki.serie} j` : "";
+
+  if (taille === "petit") {
+    return (
+      <div className="flex h-full flex-col justify-between">
+        <span className="texte-2 titre-widget">{dateLongue(maintenant)}</span>
+        <span className="horloge text-[92px] leading-[92px]">{heure(maintenant)}</span>
+        <span className="text-[20px] font-medium leading-[26px]">{salutation(maintenant, prenom)}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-full flex-col justify-between">
+      <span className={cx("horloge", taille === "grand" ? "text-[136px] leading-[136px]" : "text-[136px] leading-[124px]")} data-testid="horloge">
+        {heure(maintenant)}
+      </span>
+      {taille === "grand" && (
+        <div className="flex flex-col gap-2">
+          <span className="text-[24px] font-semibold leading-[30px]">{dateLongue(maintenant)}</span>
+          {meteo && (
+            <span className="texte-2 text-[20px] leading-[26px]">
+              {meteo.temperature}° · {libelleMeteo(meteo.code)} · max {meteo.max}°
+            </span>
+          )}
+        </div>
+      )}
+      <div className="flex w-full items-end justify-between gap-4">
+        <span className="text-[30px] font-medium leading-[36px]">{salutation(maintenant, prenom)}</span>
+        <span className="texte-2 text-[20px] font-medium leading-[26px]">{resume}</span>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Météo ---------------- */
+
+export function IconeMeteo({ famille, taille = 28 }: { famille: FamilleMeteo; taille?: number }) {
+  const p = { size: taille, strokeWidth: 1.5 };
+  switch (famille) {
+    case "soleil":
+      return <Sun {...p} />;
+    case "eclaircies":
+      return <CloudSun {...p} />;
+    case "nuages":
+      return <Cloud {...p} />;
+    case "pluie":
+      return <CloudRain {...p} />;
+    case "neige":
+      return <CloudSnow {...p} />;
+    case "orage":
+      return <CloudLightning {...p} />;
+    case "brouillard":
+      return <CloudFog {...p} />;
+  }
+}
+
+export function Meteo({ taille }: WidgetProps) {
+  const { ville } = reglages.use();
+  const { data: m, erreur } = useMeteo();
+  if (!m)
+    return (
+      <div className="flex h-full flex-col justify-between">
+        <span className="titre-widget">{ville.nom}</span>
+        <span className="texte-2 text-[20px]">{erreur ? "Météo indisponible" : "Chargement…"}</span>
+      </div>
+    );
+
+  const actuel = (
+    <>
+      <span className="text-[76px] font-light leading-[76px]">{m.temperature}°</span>
+      <div className="flex flex-col">
+        <span className="text-[19px] font-medium leading-[24px]">{libelleMeteo(m.code)}</span>
+        <span className="texte-2 text-[17px] leading-[22px]">
+          Max {m.max}° · min {m.min}°
+        </span>
+      </div>
+    </>
+  );
+
+  if (taille === "petit")
+    return (
+      <div className="flex h-full flex-col justify-between">
+        <div className="flex items-center justify-between">
+          <span className="titre-widget">{ville.nom}</span>
+          <IconeMeteo famille={familleMeteo(m.code)} />
+        </div>
+        {actuel}
+      </div>
+    );
+
+  const heures = m.heures.filter((_, i) => i % 2 === 0).slice(0, taille === "moyen" ? 4 : 6);
+  return (
+    <div className="flex h-full flex-col justify-between gap-4">
+      <div className="flex items-start justify-between">
+        <div className="flex flex-col gap-2">
+          <span className="titre-widget">{ville.nom}</span>
+          {actuel}
+        </div>
+        <IconeMeteo famille={familleMeteo(m.code)} taille={56} />
+      </div>
+      <div className="flex justify-between">
+        {heures.map((h) => (
+          <div key={h.heure} className="flex flex-col items-center gap-1">
+            <span className="texte-2 text-[17px]">{h.heure} h</span>
+            <IconeMeteo famille={familleMeteo(h.code)} taille={26} />
+            <span className="text-[20px] font-medium">{h.temperature}°</span>
+          </div>
+        ))}
+      </div>
+      {taille === "grand" && (
+        <div className="flex flex-col gap-3 border-t border-white/15 pt-4">
+          {m.jours.slice(1, 5).map((j) => (
+            <div key={j.date} className="flex items-center gap-4 text-[20px]">
+              <span className="w-[120px] font-medium capitalize">{JOURS[new Date(j.date + "T12:00").getDay()]}</span>
+              <IconeMeteo famille={familleMeteo(j.code)} taille={26} />
+              <span className="texte-2 grow">{libelleMeteo(j.code)}</span>
+              <span className="tabular-nums">
+                {j.max}° <span className="texte-2">{j.min}°</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Daily Brief ---------------- */
+
+export function DailyBrief({ taille }: WidgetProps) {
+  const { data } = useBrief();
+  if (!data) return <span className="texte-2">Chargement…</span>;
+  const edition = new Date(data.edition);
+  const une = data.fr[0];
+  const total = data.fr.length + data.en.length + data.es.length;
+  if (taille === "petit")
+    return (
+      <div className="flex h-full flex-col justify-between">
+        <span className="texte-2 titre-widget">Daily Brief</span>
+        <span className="line-clamp-4 text-[22px] font-bold leading-[28px]">{une?.titre}</span>
+        <span className="texte-2 text-[17px]">
+          {total} infos · {heure(edition)}
+        </span>
+      </div>
+    );
+  if (taille === "moyen")
+    return (
+      <div className="flex h-full flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <span className="texte-2 titre-widget">Daily Brief</span>
+          <div className="flex gap-2">
+            <Exemple visible={data.exemple} />
+            <span className="rounded-full bg-white px-3 text-[17px] font-bold leading-[26px] text-encre">FR</span>
+          </div>
+        </div>
+        {data.fr.slice(0, 3).map((a, i) => (
+          <span key={i} className={cx("line-clamp-1 text-[21px] leading-[28px]", i === 0 ? "font-bold" : "font-semibold texte-2")}>
+            {a.titre}
+          </span>
+        ))}
+      </div>
+    );
+  return (
+    <div className="flex h-full flex-col gap-4">
+      <span className="texte-2 titre-widget">Daily Brief · édition de {heure(edition).replace(":00", " h")}</span>
+      <div
+        className="h-[150px] flex-none rounded-[24px] bg-cover bg-center"
+        style={{ background: une?.image ? `center / cover url(${une.image})` : "linear-gradient(135deg, rgba(27,42,92,0.9), rgba(60,80,140,0.6))" }}
+      />
+      <span className="text-[26px] font-bold leading-[32px]">{une?.titre}</span>
+      <span className="texte-2 line-clamp-3 text-[20px] leading-[28px]">{une?.resume}</span>
+      <div className="mt-auto flex flex-col gap-2 text-[19px] font-semibold">
+        {data.en[0] && <span className="line-clamp-1">EN · {data.en[0].titre}</span>}
+        {data.es[0] && <span className="line-clamp-1">ES · {data.es[0].titre}</span>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Assistant ---------------- */
+
+const IAS: { valeur: IA; libelle: string }[] = [
+  { valeur: "claude", libelle: "Claude" },
+  { valeur: "gemini", libelle: "Gemini" },
+  { valeur: "muse", libelle: "Muse" },
+];
+
+export function Assistant({ taille, apercu }: WidgetProps) {
+  const r = reglages.use();
+  const [ia, setIa] = useState<IA>(r.iaParDefaut);
+  const [question, setQuestion] = useState("");
+  const [retour, setRetour] = useState<string | null>(null);
+  const resume = resumeDuJour();
+  const nom = r.ia[ia].nom;
+
+  const soumettre = () => {
+    const res = envoyer(ia, question);
+    setRetour(res.message);
+    if (res.ok) setQuestion("");
+  };
+
+  return (
+    <div className="flex h-full flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <span className="titre-widget" style={{ opacity: 0.75 }}>
+          Assistant
+        </span>
+        <Segments options={IAS} valeur={ia} onChange={setIa} taille="compact" creux />
+      </div>
+      <span className="text-[24px] font-bold leading-[30px]">{resume.titre}</span>
+      <span className={cx("text-[20px] leading-[28px] opacity-90", taille === "grand" ? "" : "line-clamp-2")}>{retour ?? resume.texte}</span>
+      {taille === "grand" && (
+        <div className="texte-2 mt-2 flex flex-col gap-2 text-[19px] leading-[26px]">
+          <span>La demande s'ouvre dans l'app {nom}, préremplie. La mémoire est jointe si l'option est active.</span>
+        </div>
+      )}
+      <form
+        className="mt-auto flex items-center gap-3 rounded-full border border-white/30 bg-white/15 py-2 pl-6 pr-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          soumettre();
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <input
+          className="min-w-0 grow bg-transparent text-[19px] font-medium leading-[24px] text-inherit outline-none placeholder:text-white/75"
+          placeholder={`Dis « ${nom} »…`}
+          value={question}
+          disabled={apercu}
+          onChange={(e) => setQuestion(e.target.value)}
+        />
+        <button
+          type={question.trim() ? "submit" : "button"}
+          aria-label={question.trim() ? "Envoyer" : "Parler"}
+          className="appui flex h-14 w-14 flex-none items-center justify-center rounded-full bg-white text-encre"
+          onClick={() => !question.trim() && setRetour("La reconnaissance vocale arrive en phase 6. En attendant, écris ta demande.")}
+        >
+          {question.trim() ? <SendHorizontal size={24} strokeWidth={1.75} /> : <Mic size={26} strokeWidth={1.75} />}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/* Utilisé par le widget Horloge grand et l'écran portrait */
+export function ProchainEvenement() {
+  const { data } = useAgenda();
+  const maintenant = useMaintenant();
+  const prochain = data?.evenements.find((e) => e.fin > maintenant);
+  if (!prochain) return null;
+  return (
+    <span className="texte-2 text-[20px]">
+      {heure2(prochain.debut)} · {prochain.titre}
+    </span>
+  );
+}

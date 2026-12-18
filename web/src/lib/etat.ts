@@ -1,0 +1,107 @@
+import { bridge } from "./bridge";
+import { layoutValide } from "./layout";
+import { memoire, persisted } from "./store";
+import type { Ecran, Epreuve, IA, Placement, Routine, Souvenir, Tache, Theme } from "./types";
+import { EPREUVES_EXEMPLE, ROUTINES_PAR_DEFAUT, TACHES_EXEMPLE } from "../data/exemple";
+
+export interface Reglages {
+  theme: Theme;
+  fond: "auto" | "verre-graphite" | "aube-lac";
+  prenom: string;
+  ville: { nom: string; lat: number; lon: number };
+  /** Décalage des paroles, en ms (positif = paroles en avance). */
+  decalageParoles: number;
+  favoris: string[];
+  /** Apps lancées récemment depuis Watch, pour la rangée « Reprendre ». */
+  recentsWatch: string[];
+  iaParDefaut: IA;
+  /** Paquets ou adresses utilisés pour chaque IA. */
+  ia: Record<IA, { nom: string; paquet: string; url: string }>;
+  joindreMemoire: boolean;
+  /** Sources de données (vides = données d'exemple). */
+  sources: {
+    icalUrl: string;
+    briefUrl: string;
+    ankiConnect: string;
+    planningPlus: string;
+    priseUrlOn: string;
+    priseUrlOff: string;
+  };
+  luminosite: number;
+  nuit: { luminosite: number; horlogeSeule: boolean };
+  orientation: "auto" | "paysage" | "portrait";
+  /** Coupe les flous si l'appareil rame. */
+  effetsAlleges: boolean;
+  portrait: "lecture" | "cadre";
+}
+
+export const REGLAGES_PAR_DEFAUT: Reglages = {
+  theme: "verre",
+  fond: "auto",
+  prenom: "Naïm",
+  ville: { nom: "Versailles", lat: 48.8049, lon: 2.1204 },
+  decalageParoles: 0,
+  favoris: ["com.apple.android.music", "com.netflix.mediaclient", "io.github.jqssun.airplay"],
+  recentsWatch: [],
+  iaParDefaut: "claude",
+  ia: {
+    claude: { nom: "Claude", paquet: "com.anthropic.claude", url: "https://claude.ai/new?q=" },
+    gemini: { nom: "Gemini", paquet: "com.google.android.apps.bard", url: "https://gemini.google.com/app?q=" },
+    muse: { nom: "Muse", paquet: "", url: "" },
+  },
+  joindreMemoire: true,
+  sources: { icalUrl: "", briefUrl: "", ankiConnect: "", planningPlus: "", priseUrlOn: "", priseUrlOff: "" },
+  luminosite: -1,
+  nuit: { luminosite: 0.02, horlogeSeule: true },
+  orientation: "auto",
+  effetsAlleges: false,
+  portrait: "lecture",
+};
+
+export const LAYOUT_PAR_DEFAUT: Placement[] = [
+  { id: "horloge", kind: "horloge", taille: "moyen", col: 0, row: 0 },
+  { id: "ds", kind: "compte-a-rebours", taille: "petit", col: 2, row: 0 },
+  { id: "meteo", kind: "meteo", taille: "petit", col: 3, row: 0 },
+  { id: "agenda", kind: "agenda", taille: "moyen", col: 0, row: 1 },
+  { id: "assistant", kind: "assistant", taille: "moyen", col: 2, row: 1 },
+];
+
+export const reglages = persisted<Reglages>("reglages", REGLAGES_PAR_DEFAUT, (s) => ({
+  ...REGLAGES_PAR_DEFAUT,
+  ...s,
+  ia: { ...REGLAGES_PAR_DEFAUT.ia, ...(s?.ia ?? {}) },
+  sources: { ...REGLAGES_PAR_DEFAUT.sources, ...(s?.sources ?? {}) },
+  nuit: { ...REGLAGES_PAR_DEFAUT.nuit, ...(s?.nuit ?? {}) },
+}));
+export const disposition = persisted<Placement[]>("disposition", LAYOUT_PAR_DEFAUT, (s) =>
+  layoutValide(s) ? s : LAYOUT_PAR_DEFAUT,
+);
+export const routines = persisted<Routine[]>("routines", ROUTINES_PAR_DEFAUT);
+export const epreuves = persisted<Epreuve[]>("epreuves", EPREUVES_EXEMPLE);
+export const taches = persisted<Tache[]>("taches", TACHES_EXEMPLE);
+export const souvenirs = persisted<Souvenir[]>("souvenirs", [
+  { id: "s1", texte: "Je suis en prépa ECT, première année." },
+  { id: "s2", texte: "Je préfère des réponses courtes, avec la méthode avant le résultat." },
+]);
+export const pomodoro = persisted("pomodoro", { travailMin: 25, pauseMin: 5, serie: 0, derniereSession: "" });
+export const cacheParoles = persisted<Record<string, string | null>>("cache-paroles", {});
+
+/* État d'interface, non sauvegardé */
+export const navigation = memoire<{ ecran: Ecran; modifier: boolean; nuit: boolean }>({
+  ecran: "accueil",
+  modifier: false,
+  nuit: false,
+});
+
+export function aller(ecran: Ecran) {
+  navigation.set((n) => ({ ...n, ecran, modifier: false }));
+}
+
+export function activerNuit(actif: boolean) {
+  navigation.set((n) => ({ ...n, nuit: actif, modifier: false }));
+  const r = reglages.get();
+  bridge.setBrightness(actif ? r.nuit.luminosite : r.luminosite);
+}
+
+// Les routines sont recopiées côté natif pour être déclenchées même app fermée.
+routines.subscribe(() => bridge.scheduleRoutines(routines.get()));

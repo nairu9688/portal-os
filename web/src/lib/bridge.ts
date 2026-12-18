@@ -1,0 +1,262 @@
+/**
+ * Pont vers le natif Android (window.PortalNative, voir PortalBridge.kt).
+ * Dans un navigateur, une simulation prend le relais pour développer sans le Portal.
+ */
+
+export interface AppInfo {
+  label: string;
+  package: string;
+}
+
+export interface DeviceInfo {
+  fabricant: string;
+  modele: string;
+  android: string;
+  sdk: number;
+  abis: string[];
+  empreinte?: string;
+  ecran: { largeurPx: number; hauteurPx: number; densiteDpi: number; echelle: number; orientation: string };
+  webview: { paquet: string | null; version: string | null };
+  servicesGoogle: { gms: string | null; gsf: string | null; playStore: string | null };
+  widevine: { supporte: boolean; securityLevel?: string; version?: string; hdcpLevel?: string };
+  launcherParDefaut: string | null;
+  estLauncherParDefaut: boolean;
+  accesNotifications?: boolean;
+}
+
+export interface MediaState {
+  titre: string;
+  artiste: string;
+  album: string;
+  dureeMs: number;
+  /** Position au moment `horodatage` (ms depuis l'epoch). */
+  positionMs: number;
+  horodatage: number;
+  enLecture: boolean;
+  /** Data URL de la pochette, si l'app source en fournit une. */
+  pochette: string | null;
+  /** Nom de l'app qui joue (« AirPlay », « Apple Music »…). */
+  source: string;
+  paquet: string;
+}
+
+export type MediaCommand = "play" | "pause" | "toggle" | "next" | "previous" | "seek";
+
+export interface HttpResponse {
+  status: number;
+  body: string;
+}
+
+type Listener = (payload: unknown) => void;
+
+interface NativeRaw {
+  getDeviceInfo(): string;
+  listApps(): string;
+  getAppIcon(pkg: string): string;
+  launchApp(pkg: string): boolean;
+  openUrl(url: string, pkg: string): boolean;
+  shareText(pkg: string, text: string): boolean;
+  storageGet(key: string): string | null;
+  storageSet(key: string, value: string): void;
+  setBrightness(value: number): void;
+  setOrientation(mode: string): void;
+  scheduleRoutines(json: string): void;
+  getMedia(): string;
+  mediaCommand(cmd: string, arg: number): boolean;
+  openNotificationAccess(): boolean;
+  httpRequest(id: string, method: string, url: string, headers: string, body: string): void;
+  openHomeSettings(): boolean;
+  openSystemSettings(): boolean;
+}
+
+declare global {
+  interface Window {
+    PortalNative?: NativeRaw;
+    __portal?: {
+      emit(name: string, payload: string): void;
+      resolve(id: string, payload: string): void;
+    };
+  }
+}
+
+const listeners = new Map<string, Set<Listener>>();
+const pending = new Map<string, (r: HttpResponse) => void>();
+
+function emit(name: string, payload: unknown) {
+  listeners.get(name)?.forEach((l) => l(payload));
+}
+
+// Point d'entrée des évènements natifs : evaluateJavascript("__portal.emit(...)").
+window.__portal = {
+  emit(name, payload) {
+    let data: unknown = payload;
+    try {
+      data = JSON.parse(payload);
+    } catch {
+      /* chaîne brute */
+    }
+    emit(name, data);
+  },
+  resolve(id, payload) {
+    const cb = pending.get(id);
+    pending.delete(id);
+    if (cb) cb(JSON.parse(payload) as HttpResponse);
+  },
+};
+
+export function on(name: string, listener: Listener): () => void {
+  if (!listeners.has(name)) listeners.set(name, new Set());
+  listeners.get(name)!.add(listener);
+  return () => listeners.get(name)?.delete(listener);
+}
+
+const raw = window.PortalNative;
+export const estSurAppareil = !!raw;
+
+function parse<T>(s: string | null | undefined, fallback: T): T {
+  if (!s) return fallback;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Simulation navigateur                                               */
+/* ------------------------------------------------------------------ */
+
+const appsSimulees: AppInfo[] = [
+  { label: "AirPlay", package: "io.github.jqssun.airplay" },
+  { label: "Apple Music", package: "com.apple.android.music" },
+  { label: "Apple TV", package: "com.apple.atve.androidtv.appletv" },
+  { label: "Arte", package: "tv.arte.plus7" },
+  { label: "Claude", package: "com.anthropic.claude" },
+  { label: "France 24", package: "com.france24.androidapp" },
+  { label: "Netflix", package: "com.netflix.mediaclient" },
+  { label: "Paramètres", package: "com.android.settings" },
+  { label: "RTVE Play", package: "com.rtve.rtveplay" },
+  { label: "YouTube", package: "com.google.android.youtube" },
+];
+
+const mediaSimule: MediaState = {
+  titre: "Get Lucky",
+  artiste: "Daft Punk",
+  album: "Random Access Memories",
+  dureeMs: 369000,
+  positionMs: 30000,
+  horodatage: Date.now(),
+  enLecture: true,
+  pochette: null,
+  source: "AirPlay",
+  paquet: "io.github.jqssun.airplay",
+};
+let media: MediaState | null = new URLSearchParams(location.search).has("silence") ? null : mediaSimule;
+
+function positionActuelle(m: MediaState): number {
+  return m.enLecture ? Math.min(m.dureeMs, m.positionMs + (Date.now() - m.horodatage)) : m.positionMs;
+}
+
+const simulation: NativeRaw = {
+  getDeviceInfo: () =>
+    JSON.stringify({
+      fabricant: "Navigateur",
+      modele: "aperçu",
+      android: "-",
+      sdk: 0,
+      abis: [],
+      ecran: { largeurPx: innerWidth, hauteurPx: innerHeight, densiteDpi: 160, echelle: devicePixelRatio, orientation: innerHeight > innerWidth ? "portrait" : "paysage" },
+      webview: { paquet: null, version: null },
+      servicesGoogle: { gms: null, gsf: null, playStore: null },
+      widevine: { supporte: false },
+      launcherParDefaut: null,
+      estLauncherParDefaut: false,
+      accesNotifications: true,
+    } satisfies DeviceInfo),
+  listApps: () => JSON.stringify(appsSimulees),
+  getAppIcon: () => "",
+  launchApp: (pkg) => {
+    console.info("[simulation] lancement", pkg);
+    return appsSimulees.some((a) => a.package === pkg);
+  },
+  openUrl: (url, pkg) => {
+    console.info("[simulation] ouverture", url, pkg);
+    return true;
+  },
+  shareText: (pkg, text) => {
+    console.info("[simulation] partage", pkg, text);
+    return appsSimulees.some((a) => a.package === pkg);
+  },
+  storageGet: (k) => localStorage.getItem("portal:" + k),
+  storageSet: (k, v) => localStorage.setItem("portal:" + k, v),
+  setBrightness: (v) => console.info("[simulation] luminosité", v),
+  setOrientation: (m) => console.info("[simulation] orientation", m),
+  scheduleRoutines: (json) => console.info("[simulation] routines", JSON.parse(json)),
+  getMedia: () => JSON.stringify(media),
+  mediaCommand: (cmd, arg) => {
+    if (!media) return false;
+    const pos = positionActuelle(media);
+    if (cmd === "play") media = { ...media, enLecture: true, positionMs: pos, horodatage: Date.now() };
+    else if (cmd === "pause") media = { ...media, enLecture: false, positionMs: pos, horodatage: Date.now() };
+    else if (cmd === "toggle") media = { ...media, enLecture: !media.enLecture, positionMs: pos, horodatage: Date.now() };
+    else if (cmd === "seek") media = { ...media, positionMs: arg, horodatage: Date.now() };
+    else if (cmd === "previous") media = { ...media, positionMs: 0, horodatage: Date.now() };
+    setTimeout(() => emit("media", media), 0);
+    return true;
+  },
+  openNotificationAccess: () => true,
+  httpRequest: (id, method, url, headers, body) => {
+    fetch(url, { method, headers: parse(headers, {}), body: method === "GET" ? undefined : body })
+      .then(async (r) => window.__portal!.resolve(id, JSON.stringify({ status: r.status, body: await r.text() })))
+      .catch((e) => window.__portal!.resolve(id, JSON.stringify({ status: 0, body: String(e) })));
+  },
+  openHomeSettings: () => true,
+  openSystemSettings: () => true,
+};
+
+const n: NativeRaw = raw ?? simulation;
+
+/* ------------------------------------------------------------------ */
+/* API typée                                                           */
+/* ------------------------------------------------------------------ */
+
+let compteur = 0;
+
+export const bridge = {
+  deviceInfo: (): DeviceInfo => parse(n.getDeviceInfo(), {} as DeviceInfo),
+  listApps: (): AppInfo[] => parse(n.listApps(), []),
+  appIcon: (pkg: string): string => n.getAppIcon(pkg) || "",
+  launchApp: (pkg: string): boolean => n.launchApp(pkg),
+  /** Ouvre une adresse (intent VIEW), éventuellement dans une app précise. */
+  openUrl: (url: string, pkg = ""): boolean => n.openUrl(url, pkg),
+  /** Envoie un texte à une app (intent SEND), par exemple une question à Claude. */
+  shareText: (pkg: string, text: string): boolean => n.shareText(pkg, text),
+  storageGet: (key: string): string | null => n.storageGet(key),
+  storageSet: (key: string, value: string) => n.storageSet(key, value),
+  /** 0 à 1 ; -1 rend la main au réglage système. */
+  setBrightness: (value: number) => n.setBrightness(value),
+  setOrientation: (mode: "auto" | "paysage" | "portrait") => n.setOrientation(mode),
+  scheduleRoutines: (routines: unknown) => n.scheduleRoutines(JSON.stringify(routines)),
+  media: (): MediaState | null => parse<MediaState | null>(n.getMedia(), null),
+  mediaCommand: (cmd: MediaCommand, arg = 0): boolean => n.mediaCommand(cmd, arg),
+  openNotificationAccess: () => n.openNotificationAccess(),
+  openHomeSettings: () => n.openHomeSettings(),
+  openSystemSettings: () => n.openSystemSettings(),
+  /** Requête HTTP faite par le natif sur l'appareil : pas de contrainte CORS. */
+  http(url: string, init: { method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number } = {}): Promise<HttpResponse> {
+    const id = "r" + ++compteur;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error("Délai dépassé"));
+      }, init.timeoutMs ?? 15000);
+      pending.set(id, (r) => {
+        clearTimeout(timer);
+        resolve(r);
+      });
+      n.httpRequest(id, init.method ?? "GET", url, JSON.stringify(init.headers ?? {}), init.body ?? "");
+    });
+  },
+};
+
+export { positionActuelle };

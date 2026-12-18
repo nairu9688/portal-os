@@ -1,0 +1,314 @@
+import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { Check, Minus, Plus, Search } from "lucide-react";
+import { disposition, navigation } from "../lib/etat";
+import { ajouter, deplacer, deposer, recaler, redimensionner, retirer, SPANS } from "../lib/layout";
+import type { Categorie, Placement, Taille, WidgetKind } from "../lib/types";
+import { DIMENSIONS, Widget } from "../widgets/Widget";
+import { CATEGORIES, INITIALE_TAILLE, LIBELLE_TAILLE, REGISTRE, WIDGETS } from "../widgets/registry";
+import { Bouton, cx, Segments } from "../ui/base";
+
+const PAS_X = 289 + 20;
+const PAS_Y = 290 + 20;
+export const GRILLE_L = 1216;
+export const GRILLE_H = 600;
+
+function rect(p: Pick<Placement, "taille" | "col" | "row">) {
+  const [w, h] = DIMENSIONS[p.taille];
+  return { left: p.col * PAS_X, top: p.row * PAS_Y, width: w, height: h };
+}
+
+/* ------------------------------------------------------------------ */
+/* Accueil normal                                                      */
+/* ------------------------------------------------------------------ */
+
+export function Accueil() {
+  const layout = disposition.use();
+  const { modifier } = navigation.use();
+  if (modifier) return <Editeur />;
+  return (
+    <div className="relative flex-none" style={{ width: GRILLE_L, height: GRILLE_H }} data-testid="grille">
+      {layout.map((p) => (
+        <div key={p.id} className="apparition absolute" style={rect(p)}>
+          <Widget kind={p.kind} taille={p.taille} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Mode « Modifier l'accueil »                                         */
+/* ------------------------------------------------------------------ */
+
+const ECHELLE = 0.675;
+
+type Glisse =
+  | { type: "deplacer"; id: string; dx: number; dy: number; x: number; y: number; demarre: boolean; depart: { x: number; y: number } }
+  | { type: "nouveau"; kind: WidgetKind; taille: Taille; x: number; y: number; demarre: boolean; depart: { x: number; y: number } };
+
+function Editeur() {
+  const layout = disposition.use();
+  const [selection, setSelection] = useState<string | null>(layout[0]?.id ?? null);
+  const [glisse, setGlisse] = useState<Glisse | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const grilleRef = useRef<HTMLDivElement>(null);
+  const depotRef = useRef<HTMLDivElement>(null);
+
+  const appliquer = (l: Placement[] | null, echec: string) => {
+    if (l) {
+      disposition.set(l);
+      setMessage(null);
+      return true;
+    }
+    setMessage(echec);
+    return false;
+  };
+
+  /** Position du doigt en coordonnées de grille (non mises à l'échelle). */
+  const versGrille = (clientX: number, clientY: number) => {
+    const r = grilleRef.current!.getBoundingClientRect();
+    return { x: (clientX - r.left) / ECHELLE, y: (clientY - r.top) / ECHELLE };
+  };
+
+  const surGrille = (clientX: number, clientY: number) => {
+    const r = grilleRef.current!.getBoundingClientRect();
+    return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+  };
+
+  const surDepot = (clientX: number, clientY: number) => {
+    const r = depotRef.current?.getBoundingClientRect();
+    return !!r && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+  };
+
+  /** Case visée par le glisser en cours. */
+  const cible = useMemo(() => {
+    if (!glisse?.demarre || !grilleRef.current) return null;
+    if (glisse.type === "deplacer") {
+      const p = layout.find((x) => x.id === glisse.id)!;
+      const g = versGrille(glisse.x, glisse.y);
+      return { taille: p.taille, ...recaler(p.taille, Math.round((g.x - glisse.dx) / PAS_X), Math.round((g.y - glisse.dy) / PAS_Y)) };
+    }
+    if (!surGrille(glisse.x, glisse.y)) return null;
+    const g = versGrille(glisse.x, glisse.y);
+    const [w, h] = SPANS[glisse.taille];
+    return { taille: glisse.taille, ...recaler(glisse.taille, Math.floor(g.x / PAS_X - (w - 1) / 2), Math.floor(g.y / PAS_Y - (h - 1) / 2)) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [glisse, layout]);
+
+  const debutGlisse = (e: RPointerEvent, g: Glisse) => {
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    setGlisse(g);
+  };
+
+  const bouger = (e: RPointerEvent) => {
+    if (!glisse) return;
+    const demarre = glisse.demarre || Math.hypot(e.clientX - glisse.depart.x, e.clientY - glisse.depart.y) > 10;
+    setGlisse({ ...glisse, x: e.clientX, y: e.clientY, demarre });
+  };
+
+  const lacher = (e: RPointerEvent) => {
+    if (!glisse) return;
+    const g = glisse;
+    setGlisse(null);
+    if (!g.demarre) {
+      if (g.type === "deplacer") setSelection(g.id);
+      return;
+    }
+    if (g.type === "deplacer" && cible) appliquer(deplacer(layout, g.id, cible.col, cible.row), "Pas de place à cet endroit.");
+    if (g.type === "nouveau") {
+      if (cible) {
+        const l = deposer(layout, g.kind, g.taille, cible.col, cible.row);
+        if (appliquer(l, "Pas de place : retire ou réduis un widget.") && l) setSelection(l.find((p) => p.kind === g.kind)!.id);
+      } else if (surDepot(e.clientX, e.clientY)) ajouterWidget(g.kind);
+    }
+  };
+
+  const ajouterWidget = (kind: WidgetKind) => {
+    const def = REGISTRE[kind];
+    // On essaie la taille par défaut, puis des tailles plus petites.
+    const ordre: Taille[] = ["moyen", "petit", "grand"].filter((t) => def.tailles.includes(t as Taille)) as Taille[];
+    for (const t of ordre) {
+      const l = ajouter(layout, kind, t);
+      if (l) {
+        disposition.set(l);
+        setSelection(l[l.length - 1].id);
+        setMessage(null);
+        return;
+      }
+    }
+    setMessage("Plus de place : retire ou réduis un widget.");
+  };
+
+  const terminer = () => navigation.set((n) => ({ ...n, modifier: false }));
+
+  return (
+    <div className="absolute inset-0 flex" onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={() => setGlisse(null)} data-testid="editeur">
+      <div className="flex w-[840px] flex-none flex-col px-5 pt-5">
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-[28px] font-bold leading-[34px]">Modifier l'accueil</h1>
+            <p className="texte-2 text-[18px] leading-[24px]">{message ?? "Touche un widget pour changer sa taille, glisse-le pour le déplacer"}</p>
+          </div>
+          <Bouton variante="plein" onClick={terminer} testId="termine" className="px-7">
+            Terminé
+          </Bouton>
+        </div>
+
+        <div ref={grilleRef} className="relative mt-4 flex-none" style={{ width: GRILLE_L * ECHELLE, height: GRILLE_H * ECHELLE }}>
+          <div className="absolute left-0 top-0 origin-top-left" style={{ width: GRILLE_L, height: GRILLE_H, transform: `scale(${ECHELLE})` }}>
+            {/* cases vides */}
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className="absolute rounded-[32px] border-2 border-dashed border-white/15" style={rect({ taille: "petit", col: i % 4, row: Math.floor(i / 4) })} />
+            ))}
+            {cible && <div className="absolute rounded-[40px] border-[3px] border-dashed border-white/80 bg-white/10" style={rect(cible)} />}
+            {layout.map((p) => {
+              const selectionne = selection === p.id;
+              const enGlisse = glisse?.type === "deplacer" && glisse.id === p.id && glisse.demarre;
+              const r = rect(p);
+              const decalage = enGlisse ? (() => {
+                const g = versGrille(glisse.x, glisse.y);
+                return { left: g.x - glisse.dx, top: g.y - glisse.dy, zIndex: 20, opacity: 0.9 };
+              })() : {};
+              const def = REGISTRE[p.kind];
+              return (
+                <div
+                  key={p.id}
+                  className={cx("absolute touch-none", !enGlisse && "transition-all duration-200")}
+                  style={{ ...r, ...decalage }}
+                  data-testid={`edition-${p.kind}`}
+                  onPointerDown={(e) => {
+                    const g = versGrille(e.clientX, e.clientY);
+                    debutGlisse(e, { type: "deplacer", id: p.id, dx: g.x - r.left, dy: g.y - r.top, x: e.clientX, y: e.clientY, demarre: false, depart: { x: e.clientX, y: e.clientY } });
+                  }}
+                >
+                  <Widget kind={p.kind} taille={p.taille} apercu className={cx(selectionne && "!border-[4px] !border-white")} />
+                  <button
+                    aria-label={`Retirer ${def.nom}`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => {
+                      disposition.set(retirer(layout, p.id));
+                      if (selectionne) setSelection(null);
+                    }}
+                    // 83 px dans la grille réduite = 56 px à l'écran (cible tactile minimale).
+                    className="absolute -left-[38px] -top-[38px] flex h-[83px] w-[83px] items-center justify-center"
+                  >
+                    <span className={cx("flex h-[56px] w-[56px] items-center justify-center rounded-full text-white shadow-lg", selectionne ? "bg-[#E5484D]" : "bg-[#5B6170]")}>
+                      <Minus size={34} strokeWidth={3} />
+                    </span>
+                  </button>
+                  {selectionne && def.tailles.length > 1 && (
+                    <div className="absolute bottom-6 left-6" onPointerDown={(e) => e.stopPropagation()}>
+                      <Segments
+                        options={def.tailles.map((t) => ({ valeur: t, libelle: LIBELLE_TAILLE[t] }))}
+                        valeur={p.taille}
+                        onChange={(t) => appliquer(redimensionner(layout, p.id, t), `Pas assez de place pour la taille ${LIBELLE_TAILLE[t]}.`)}
+                        className="!bg-black/45 scale-[1.4815] origin-bottom-left"
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div
+          ref={depotRef}
+          className={cx(
+            "mt-4 flex h-[96px] flex-none items-center justify-center gap-3 rounded-[28px] border-2 border-dashed text-[20px] font-semibold",
+            glisse?.type === "nouveau" && glisse.demarre ? "border-white bg-white/10" : "border-white/35 texte-2",
+          )}
+        >
+          <Plus size={24} /> Dépose un widget ici
+        </div>
+      </div>
+
+      <Bibliotheque
+        presents={new Set(layout.map((p) => p.kind))}
+        onAjouter={ajouterWidget}
+        onGlisser={(e, kind) => {
+          const def = REGISTRE[kind];
+          const taille: Taille = def.tailles.includes("moyen") ? "moyen" : def.tailles[0];
+          debutGlisse(e, { type: "nouveau", kind, taille, x: e.clientX, y: e.clientY, demarre: false, depart: { x: e.clientX, y: e.clientY } });
+        }}
+      />
+
+      {glisse?.type === "nouveau" && glisse.demarre && (
+        <div className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white px-5 py-3 text-[18px] font-semibold text-encre shadow-xl" style={{ left: glisse.x, top: glisse.y }}>
+          {REGISTRE[glisse.kind].nom}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Bibliothèque                                                        */
+/* ------------------------------------------------------------------ */
+
+function Bibliotheque({
+  presents,
+  onAjouter,
+  onGlisser,
+}: {
+  presents: Set<WidgetKind>;
+  onAjouter: (k: WidgetKind) => void;
+  onGlisser: (e: RPointerEvent, k: WidgetKind) => void;
+}) {
+  const [recherche, setRecherche] = useState("");
+  const [categorie, setCategorie] = useState<Categorie | "Tout">("Tout");
+  const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const liste = WIDGETS.filter((w) => (categorie === "Tout" || w.categorie === categorie) && norm(w.nom + " " + w.categorie).includes(norm(recherche)));
+
+  return (
+    <aside className="panneau my-5 mr-5 flex min-w-0 grow flex-col gap-4 p-5" data-testid="bibliotheque">
+      <h2 className="text-[28px] font-bold leading-[34px]">Widgets</h2>
+      <label className="creux flex min-h-[56px] items-center gap-3 rounded-full px-5">
+        <Search size={22} className="texte-2" />
+        <input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Rechercher un widget" className="min-w-0 grow bg-transparent text-[19px] outline-none placeholder:text-white/55" />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        {(["Tout", ...CATEGORIES] as const).map((c) => (
+          <button
+            key={c}
+            onClick={() => setCategorie(c)}
+            className={cx("appui min-h-[44px] rounded-full px-4 text-[17px] font-semibold", categorie === c ? "bg-white text-encre" : "creux")}
+          >
+            {c}
+          </button>
+        ))}
+      </div>
+      <div className="defile -mx-1 flex flex-col gap-2 px-1 pb-2">
+        {liste.map((w) => {
+          const deja = presents.has(w.kind);
+          return (
+            <div
+              key={w.kind}
+              className="creux flex touch-none items-center gap-4 rounded-[22px] p-3"
+              onPointerDown={(e) => !deja && onGlisser(e, w.kind)}
+              data-testid={`biblio-${w.kind}`}
+            >
+              <span className="flex h-[48px] w-[48px] flex-none items-center justify-center rounded-[14px] text-[18px] font-bold text-white" style={{ background: w.couleur }}>
+                {w.sigle}
+              </span>
+              <div className="flex min-w-0 grow flex-col">
+                <span className="truncate text-[20px] font-semibold leading-[26px]">{w.nom}</span>
+                <span className="texte-2 text-[17px] leading-[22px]">{w.tailles.map((t) => INITIALE_TAILLE[t]).join(" · ")}</span>
+              </div>
+              <button
+                aria-label={deja ? `${w.nom} est déjà sur l'accueil` : `Ajouter ${w.nom}`}
+                disabled={deja}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => onAjouter(w.kind)}
+                className={cx("appui flex h-[48px] w-[48px] flex-none items-center justify-center rounded-full", deja ? "bg-white/15" : "bg-white text-encre")}
+              >
+                {deja ? <Check size={22} /> : <Plus size={26} strokeWidth={2.25} />}
+              </button>
+            </div>
+          );
+        })}
+        {!liste.length && <p className="texte-2 p-4 text-[19px]">Aucun widget ne correspond.</p>}
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,124 @@
+import type { Placement, Taille, WidgetKind } from "./types";
+import { uid } from "./store";
+
+export const COLONNES = 4;
+export const RANGEES = 2;
+
+export const SPANS: Record<Taille, [number, number]> = {
+  petit: [1, 1],
+  moyen: [2, 1],
+  grand: [2, 2],
+};
+
+export function cellules(p: Pick<Placement, "taille" | "col" | "row">): [number, number][] {
+  const [w, h] = SPANS[p.taille];
+  const out: [number, number][] = [];
+  for (let c = p.col; c < p.col + w; c++) for (let r = p.row; r < p.row + h; r++) out.push([c, r]);
+  return out;
+}
+
+export function tientDansLaGrille(p: Pick<Placement, "taille" | "col" | "row">): boolean {
+  const [w, h] = SPANS[p.taille];
+  return p.col >= 0 && p.row >= 0 && p.col + w <= COLONNES && p.row + h <= RANGEES;
+}
+
+function occupees(layout: Placement[], sauf?: string): Set<string> {
+  const set = new Set<string>();
+  for (const p of layout) if (p.id !== sauf) for (const [c, r] of cellules(p)) set.add(c + ":" + r);
+  return set;
+}
+
+export function peutPlacer(layout: Placement[], p: Pick<Placement, "taille" | "col" | "row">, sauf?: string): boolean {
+  if (!tientDansLaGrille(p)) return false;
+  const occ = occupees(layout, sauf);
+  return cellules(p).every(([c, r]) => !occ.has(c + ":" + r));
+}
+
+/** Première place libre, en lisant la grille ligne par ligne. */
+export function placeLibre(layout: Placement[], taille: Taille): { col: number; row: number } | null {
+  for (let row = 0; row < RANGEES; row++)
+    for (let col = 0; col < COLONNES; col++) if (peutPlacer(layout, { taille, col, row })) return { col, row };
+  return null;
+}
+
+export function ajouter(layout: Placement[], kind: WidgetKind, taille: Taille): Placement[] | null {
+  const spot = placeLibre(layout, taille);
+  if (!spot) return null;
+  return [...layout, { id: uid(), kind, taille, ...spot }];
+}
+
+export function retirer(layout: Placement[], id: string): Placement[] {
+  return layout.filter((p) => p.id !== id);
+}
+
+/** Recale une position pour que le widget reste dans la grille. */
+export function recaler(taille: Taille, col: number, row: number) {
+  const [w, h] = SPANS[taille];
+  return {
+    col: Math.max(0, Math.min(col, COLONNES - w)),
+    row: Math.max(0, Math.min(row, RANGEES - h)),
+  };
+}
+
+/**
+ * Pose `cible` à sa position ; les widgets qu'il recouvre sont replacés
+ * d'abord à l'ancienne place de `cible` si possible, sinon à la première place libre.
+ * Renvoie null si l'un d'eux ne trouve plus de place.
+ */
+function poserEnDeplacant(layout: Placement[], cible: Placement, anciennePlace?: { col: number; row: number }): Placement[] | null {
+  if (!tientDansLaGrille(cible)) return null;
+  const zone = new Set(cellules(cible).map(([c, r]) => c + ":" + r));
+  const deplaces: Placement[] = [];
+  const restants: Placement[] = [];
+  for (const p of layout) {
+    if (p.id === cible.id) continue;
+    if (cellules(p).some(([c, r]) => zone.has(c + ":" + r))) deplaces.push(p);
+    else restants.push(p);
+  }
+  let resultat: Placement[] = [...restants, cible];
+  for (const d of deplaces) {
+    let spot: { col: number; row: number } | null = null;
+    if (anciennePlace && peutPlacer(resultat, { taille: d.taille, ...anciennePlace })) spot = anciennePlace;
+    spot = spot ?? placeLibre(resultat, d.taille);
+    if (!spot) return null;
+    resultat = [...resultat, { ...d, ...spot }];
+  }
+  return ordonner(resultat);
+}
+
+export function deplacer(layout: Placement[], id: string, col: number, row: number): Placement[] | null {
+  const p = layout.find((x) => x.id === id);
+  if (!p) return null;
+  const pos = recaler(p.taille, col, row);
+  if (pos.col === p.col && pos.row === p.row) return layout;
+  return poserEnDeplacant(layout, { ...p, ...pos }, { col: p.col, row: p.row });
+}
+
+export function redimensionner(layout: Placement[], id: string, taille: Taille): Placement[] | null {
+  const p = layout.find((x) => x.id === id);
+  if (!p) return null;
+  if (p.taille === taille) return layout;
+  const pos = recaler(taille, p.col, p.row);
+  return poserEnDeplacant(layout, { ...p, taille, ...pos });
+}
+
+/** Pose un nouveau widget à un endroit précis (glisser depuis la bibliothèque). */
+export function deposer(layout: Placement[], kind: WidgetKind, taille: Taille, col: number, row: number): Placement[] | null {
+  const pos = recaler(taille, col, row);
+  return poserEnDeplacant(layout, { id: uid(), kind, taille, ...pos });
+}
+
+function ordonner(layout: Placement[]): Placement[] {
+  return [...layout].sort((a, b) => a.row - b.row || a.col - b.col);
+}
+
+export function layoutValide(layout: unknown): layout is Placement[] {
+  if (!Array.isArray(layout)) return false;
+  const vus: Placement[] = [];
+  for (const p of layout as Placement[]) {
+    if (!p || typeof p.kind !== "string" || !(p.taille in SPANS)) return false;
+    if (!peutPlacer(vus, p)) return false;
+    vus.push(p);
+  }
+  return true;
+}
