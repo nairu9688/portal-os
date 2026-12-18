@@ -6,3 +6,9 @@ local.properties
 *.keystore
 .env
 .DS_Store
+
+# Phase 0
+tools/phase0/apks/
+tools/phase0/.launcher-origine
+*.apk
+*.apks
