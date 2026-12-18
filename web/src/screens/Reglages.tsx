@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { bridge, estSurAppareil } from "../lib/bridge";
 import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, reglages, souvenirs, type Reglages as R } from "../lib/etat";
@@ -268,8 +268,23 @@ function Ecran() {
   );
 }
 
+function useEme() {
+  const [etat, setEtat] = useState("test en cours…");
+  useEffect(() => {
+    if (!navigator.requestMediaKeySystemAccess) return setEtat("EME indisponible");
+    navigator
+      .requestMediaKeySystemAccess("com.widevine.alpha", [
+        { initDataTypes: ["cenc"], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }] },
+      ])
+      .then(() => setEtat("disponible"))
+      .catch((e) => setEtat(`refusé (${e.name})`));
+  }, []);
+  return etat;
+}
+
 function Appareil() {
   const i = bridge.deviceInfo();
+  const eme = useEme();
   const lignes: [string, string][] = [
     ["Appareil", `${i.fabricant} ${i.modele}`],
     ["Android", `${i.android} (API ${i.sdk})`],
@@ -277,6 +292,7 @@ function Appareil() {
     ["WebView", `${i.webview?.paquet ?? "?"} ${i.webview?.version ?? ""} · ${navigator.userAgent.match(/Chrome\/[\d]+/)?.[0] ?? ""}`],
     ["Services Google", i.servicesGoogle?.gms ? `présents (${i.servicesGoogle.gms})` : "absents"],
     ["Widevine", i.widevine?.supporte ? i.widevine.securityLevel ?? "oui" : "non"],
+    ["Widevine dans la WebView (EME)", eme],
     ["App d'accueil", i.estLauncherParDefaut ? "Portal OS" : i.launcherParDefaut ?? "aucune par défaut"],
     ["Métadonnées de lecture", i.accesNotifications ? "autorisées" : "à autoriser"],
   ];

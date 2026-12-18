@@ -9,3 +9,21 @@ Pour démarrer : ouvre ce dossier dans Claude Code et dis « Lis CLAUDE.md et co
 - `design/code/` : code React + Tailwind des maquettes, exporté de Subframe.
 - `design/wallpapers/` : fonds d'écran des thèmes Verre et Aube (images générées).
 - `design/tokens.json` : couleurs, rayons, tailles de texte et grille.
+
+## Structure
+
+- `android/` : app Kotlin déclarée launcher (WebView, pont JS, routines, lecture en cours).
+- `web/` : interface (Vite, React, TypeScript, Tailwind), construite dans les assets Android.
+- `tools/` : scripts ADB (phase 0, recette sur l'appareil).
+- `docs/` : phase 0, recette, sources de données.
+
+## Construire et installer
+
+```bash
+cd web && npm install && cd ..
+cd android && ./gradlew assembleDebug && cd ..   # construit aussi l'interface web
+./tools/recette.sh --sans-build                  # installe, règle et teste sur le Portal
+```
+
+Développer l'interface sans le Portal : `cd web && npm run dev`, puis ouvrir l'adresse affichée
+dans un navigateur à 1280 × 800 (une simulation remplace le natif).

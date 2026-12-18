@@ -1,0 +1,130 @@
+// Parcours utilisateur dans le navigateur : mode Modifier, routines, Prépa, navigation.
+// Usage : npm run build && npx vite preview --port 4173 & node tests/e2e/interactions.mjs
+import { createRequire } from "node:module";
+import assert from "node:assert/strict";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const BASE = process.env.BASE_URL ?? "http://localhost:4173/";
+const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: "localhost,127.0.0.1" } : undefined;
+const navigateur = await chromium.launch({ proxy });
+const page = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, hasTouch: false });
+const erreurs = [];
+page.on("pageerror", (e) => erreurs.push(e.message));
+
+const disposition = () => page.evaluate(() => JSON.parse(localStorage.getItem("portal:disposition") ?? "null"));
+let n = 0;
+async function etape(nom, f) {
+  await f();
+  console.log(`✓ ${++n}. ${nom}`);
+}
+
+await page.goto(BASE);
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+await page.waitForTimeout(800);
+
+await etape("ouvrir le mode Modifier", async () => {
+  await page.getByTestId("modifier").click();
+  await page.getByTestId("editeur").waitFor();
+});
+
+await etape("grille pleine : ajouter un widget affiche un message", async () => {
+  await page.getByRole("button", { name: "Ajouter Daily Brief" }).click();
+  await page.getByText("Plus de place").waitFor();
+});
+
+await etape("retirer la météo", async () => {
+  await page.getByRole("button", { name: "Retirer Météo" }).click();
+  const d = await disposition();
+  assert.ok(!d.some((p) => p.kind === "meteo"));
+});
+
+await etape("ajouter le Daily Brief à la place libérée", async () => {
+  await page.getByRole("button", { name: "Ajouter Daily Brief" }).click();
+  const d = await disposition();
+  const b = d.find((p) => p.kind === "daily-brief");
+  assert.deepEqual([b.col, b.row, b.taille], [3, 0, "petit"]);
+});
+
+await etape("passer l'horloge en Petit", async () => {
+  await page.getByTestId("edition-horloge").click({ position: { x: 200, y: 60 } });
+  await page.getByRole("tab", { name: "Petit" }).click();
+  const d = await disposition();
+  assert.equal(d.find((p) => p.kind === "horloge").taille, "petit");
+});
+
+await etape("glisser le Daily Brief sur la case libérée par l'horloge", async () => {
+  await page.waitForTimeout(400); // fin de l'animation de redimensionnement
+  const src = await page.locator('[data-testid="edition-daily-brief"] [data-widget]').boundingBox();
+  const grille = await page.locator('[data-testid="edition-horloge"] [data-widget]').boundingBox();
+  await page.mouse.move(src.x + src.width / 2, src.y + src.height / 2);
+  await page.mouse.down();
+  // case (1, 0) : juste à droite de l'horloge réduite
+  const cibleX = grille.x + grille.width * 1.5 + 14;
+  for (let i = 1; i <= 10; i++) await page.mouse.move(src.x + src.width / 2 + ((cibleX - src.x - src.width / 2) * i) / 10, src.y + src.height / 2);
+  await page.mouse.up();
+  const d = await disposition();
+  const b = d.find((p) => p.kind === "daily-brief");
+  assert.deepEqual([b.col, b.row], [1, 0]);
+});
+
+await etape("glisser un widget depuis la bibliothèque vers la zone de dépôt", async () => {
+  await page.getByRole("button", { name: "Retirer Assistant" }).click();
+  await page.getByPlaceholder("Rechercher un widget").fill("pomo");
+  const item = await page.getByTestId("biblio-pomodoro").boundingBox();
+  const zone = await page.getByText("Dépose un widget ici").boundingBox();
+  await page.mouse.move(item.x + 100, item.y + item.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(item.x + 100 + ((zone.x + zone.width / 2 - item.x - 100) * i) / 10, item.y + item.height / 2 + ((zone.y + zone.height / 2 - item.y - item.height / 2) * i) / 10);
+  await page.mouse.up();
+  const d = await disposition();
+  assert.ok(d.some((p) => p.kind === "pomodoro"));
+});
+
+await etape("Terminé : la disposition est conservée après rechargement", async () => {
+  await page.getByTestId("termine").click();
+  const avant = await disposition();
+  await page.reload();
+  await page.waitForTimeout(500);
+  assert.deepEqual(await disposition(), avant);
+  await page.locator('[data-widget="pomodoro"]').waitFor();
+});
+
+await etape("changer de thème", async () => {
+  await page.getByRole("tab", { name: "Aube" }).first().click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "aube");
+});
+
+await etape("créer une routine et changer son heure", async () => {
+  await page.goto(BASE + "?ecran=routines");
+  await page.getByTestId("nouvelle-routine").click();
+  await page.getByRole("button", { name: "5 min" }).last().click();
+  await page.getByTestId("heure-routine").filter({ hasText: "08:05" }).waitFor();
+  const r = await page.evaluate(() => JSON.parse(localStorage.getItem("portal:routines")));
+  assert.ok(r.some((x) => x.heure === "08:05"));
+});
+
+await etape("ajouter une épreuve dans Prépa", async () => {
+  await page.goto(BASE + "?ecran=prepa");
+  await page.getByTestId("ajouter-epreuve").click();
+  await page.getByPlaceholder("Matière (Maths, Économie…)").fill("Anglais");
+  await page.getByRole("tab", { name: "Khôlle" }).click();
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await page.getByText("Khôlle d'anglais").first().waitFor();
+});
+
+await etape("paroles : le décalage se règle", async () => {
+  await page.goto(BASE + "?ecran=musique");
+  await page.getByRole("button", { name: "Avancer les paroles" }).click({ timeout: 15000 });
+  await page.getByTestId("decalage").filter({ hasText: "+0,25" }).waitFor();
+});
+
+await etape("mode nuit : un toucher en sort", async () => {
+  await page.goto(BASE + "?nuit=1");
+  await page.getByTestId("nuit").click();
+  assert.equal(await page.getByTestId("nuit").count(), 0);
+});
+
+await navigateur.close();
+assert.deepEqual(erreurs, [], "erreurs JavaScript : " + erreurs.join(" | "));
+console.log("Parcours terminé sans erreur");

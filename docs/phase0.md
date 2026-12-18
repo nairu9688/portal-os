@@ -7,8 +7,9 @@ et une ligne de résultat à remplir. Le script `diagnostic.sh` remplit l'essent
 
 | Élément | Où | État |
 |---|---|---|
-| APK « hello launcher » (HOME, plein écran immersif, écran allumé, WebView locale, pont JS) | `android/` | construit et vérifié en local |
-| Page de diagnostic affichée par l'APK (appareil, écran, WebView, Google, Widevine, apps) | `android/app/src/main/assets/web/index.html` | vérifiée à 1280 × 800 dans Chromium |
+| APK Portal OS complet (HOME, plein écran immersif, écran allumé, interface web, pont JS) | `android/` + `web/` | construit ; interface vérifiée à 1280 × 800 dans Chromium |
+| Diagnostic dans l'app : Réglages, Appareil (WebView, Google, Widevine natif et EME) | `web/src/screens/Reglages.tsx` | vérifié dans le navigateur |
+| Recette complète de toutes les fonctions | `tools/recette.sh`, voir `docs/recette.md` | à lancer sur l'appareil |
 | Relevé automatique par ADB → `docs/phase0/rapport-<date>.md` + capture | `tools/phase0/diagnostic.sh` | à lancer sur l'appareil |
 | Installation + réglage comme accueil | `tools/phase0/installer-launcher.sh` | à lancer sur l'appareil |
 | Retour au launcher d'origine | `tools/phase0/restaurer-launcher.sh` | à lancer si besoin |
@@ -50,8 +51,8 @@ launcher actuel, apps installées.
 - [ ] Le bouton Accueil du Portal ouvre Portal OS.
 - [ ] Plein écran : pas de barre d'état ni de navigation visibles.
 - [ ] L'écran ne se met pas en veille.
-- [ ] La page de diagnostic s'affiche : comparer les valeurs avec le rapport.
-- [ ] Toucher une app dans « Apps installées » la lance ; le bouton Accueil revient sur Portal OS.
+- [ ] L'accueil s'affiche ; Réglages, Appareil : comparer les valeurs avec le rapport.
+- [ ] Onglet Apps : toucher une app la lance ; le bouton Accueil revient sur Portal OS.
 - [ ] Tourner l'écran : la page passe en portrait sans redémarrer.
 - [ ] `./tools/phase0/diagnostic.sh` une seconde fois : la section « Diagnostic de l'app » contient
       le niveau Widevine (L1 ou L3) lu par MediaDrm.
@@ -109,6 +110,28 @@ Recopier ici, en fin de séance, les réponses qui décident de la suite :
 - AirPlay musique :
 - Netflix :
 - Apple Music :
+
+### 7. Recette de toutes les fonctions
+
+- [ ] `./tools/recette.sh --interactif` (voir `docs/recette.md`).
+
+## Services Google : peut-on les installer ?
+
+Probablement pas proprement. Les Google Play Services doivent être installés comme apps système
+privilégiées (partition `/system/priv-app`, permissions réservées), ce qui demande un accès root ou une
+ROM modifiée : l'ADB débloqué ne suffit pas. Installés comme de simples apps, ils démarrent mal, et
+l'appareil n'étant pas certifié, le Play Store refuse souvent de fonctionner. microG demande aussi le
+root. On n'a trouvé aucun retour d'expérience fiable sur le Portal Mini.
+
+À essayer quand même en phase 0, sans risque : `diagnostic.sh` dira s'ils sont déjà là. Le projet n'en
+dépend pas :
+
+- Agenda : adresse iCal secrète (aucun service Google nécessaire) ;
+- Netflix, Apple Music : fonctionnent sans services Google (ils sont distribués sur des appareils
+  Huawei qui n'en ont pas) ; à confirmer sur le Portal ;
+- YouTube : l'app officielle en a besoin ; alternatives SmartTube ou NewPipe, déjà reconnues par
+  la tuile Watch, ou le site mobile ;
+- reconnaissance vocale : Vosk en local (phase 6), pas celle de Google.
 
 ## En cas de problème
 

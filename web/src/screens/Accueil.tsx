@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { Check, Minus, Plus, Search } from "lucide-react";
 import { disposition, navigation } from "../lib/etat";
 import { ajouter, deplacer, deposer, recaler, redimensionner, retirer, SPANS } from "../lib/layout";
@@ -80,20 +80,22 @@ function Editeur() {
     return !!r && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
   };
 
-  /** Case visée par le glisser en cours. */
-  const cible = useMemo(() => {
-    if (!glisse?.demarre || !grilleRef.current) return null;
-    if (glisse.type === "deplacer") {
-      const p = layout.find((x) => x.id === glisse.id)!;
-      const g = versGrille(glisse.x, glisse.y);
-      return { taille: p.taille, ...recaler(p.taille, Math.round((g.x - glisse.dx) / PAS_X), Math.round((g.y - glisse.dy) / PAS_Y)) };
+  /** Case visée pour un doigt en (x, y) pendant le glisser `g`. */
+  const calculerCible = (g: Glisse | null, x: number, y: number) => {
+    if (!g?.demarre || !grilleRef.current) return null;
+    if (g.type === "deplacer") {
+      const p = layout.find((w) => w.id === g.id);
+      if (!p) return null;
+      const pos = versGrille(x, y);
+      return { taille: p.taille, ...recaler(p.taille, Math.round((pos.x - g.dx) / PAS_X), Math.round((pos.y - g.dy) / PAS_Y)) };
     }
-    if (!surGrille(glisse.x, glisse.y)) return null;
-    const g = versGrille(glisse.x, glisse.y);
-    const [w, h] = SPANS[glisse.taille];
-    return { taille: glisse.taille, ...recaler(glisse.taille, Math.floor(g.x / PAS_X - (w - 1) / 2), Math.floor(g.y / PAS_Y - (h - 1) / 2)) };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [glisse, layout]);
+    if (!surGrille(x, y)) return null;
+    const pos = versGrille(x, y);
+    const [w, h] = SPANS[g.taille];
+    return { taille: g.taille, ...recaler(g.taille, Math.floor(pos.x / PAS_X - (w - 1) / 2), Math.floor(pos.y / PAS_Y - (h - 1) / 2)) };
+  };
+
+  const cible = glisse ? calculerCible(glisse, glisse.x, glisse.y) : null;
 
   const debutGlisse = (e: RPointerEvent, g: Glisse) => {
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -108,7 +110,10 @@ function Editeur() {
 
   const lacher = (e: RPointerEvent) => {
     if (!glisse) return;
-    const g = glisse;
+    // Recalcul à partir du point de lâcher : le dernier rendu peut avoir un mouvement de retard.
+    const demarre = glisse.demarre || Math.hypot(e.clientX - glisse.depart.x, e.clientY - glisse.depart.y) > 10;
+    const g = { ...glisse, demarre };
+    const cible = calculerCible(g, e.clientX, e.clientY);
     setGlisse(null);
     if (!g.demarre) {
       if (g.type === "deplacer") setSelection(g.id);

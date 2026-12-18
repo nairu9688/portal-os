@@ -2,7 +2,7 @@ name: APK
 
 on:
   push:
-    paths: ["android/**", ".github/workflows/apk.yml"]
+    paths: ["android/**", "web/**", ".github/workflows/apk.yml"]
   workflow_dispatch:
 
 jobs:
@@ -10,12 +10,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Dépendances web
+        working-directory: web
+        run: npm ci
+      - name: Tests unitaires
+        working-directory: web
+        run: npm test
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@v3
-      - name: Construire l'APK de debug
+      - name: Construire l'APK de debug (interface web comprise)
         working-directory: android
         run: ./gradlew assembleDebug --console=plain
       - uses: actions/upload-artifact@v4

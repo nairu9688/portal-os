@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Routines à l'heure pile (Android 12+ ; sans effet sur le Portal s'il est plus ancien). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Lister toutes les apps installées (Android 11+). Usage personnel, pas de Play Store. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -12,7 +15,7 @@
         android:allowBackup="false"
         android:label="@string/app_name"
         android:theme="@style/Theme.PortalOS"
-        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/reseau"
         tools:targetApi="35">
 
         <activity
@@ -36,5 +39,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".RecepteurRoutine" android:exported="false" />
+        <receiver android:name=".RecepteurDemarrage" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Lecture des métadonnées de lecture (AirPlay, Apple Music) via MediaSession. -->
+        <service
+            android:name=".EcouteurMedia"
+            android:exported="false"
+            android:label="Portal OS · lecture en cours"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

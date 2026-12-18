@@ -1,7 +1,9 @@
 package app.portalos.launcher
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -9,17 +11,22 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.media.MediaDrm
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.util.Log
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
+import java.util.concurrent.Executors
 
 /**
  * Pont JS ↔ natif, exposé sous `window.PortalNative`.
@@ -68,6 +75,7 @@ class PortalBridge(private val activity: Activity) {
             put("widevine", widevineInfo())
             put("launcherParDefaut", currentHomePackage() ?: JSONObject.NULL)
             put("estLauncherParDefaut", currentHomePackage() == activity.packageName)
+            put("accesNotifications", LectureEnCours.accesAccorde(activity))
         }.toString()
     }
 
@@ -115,6 +123,114 @@ class PortalBridge(private val activity: Activity) {
     /** Ouvre les Paramètres Android : porte de sortie si le launcher pose problème. */
     @JavascriptInterface
     fun openSystemSettings(): Boolean = tryStart(Intent(Settings.ACTION_SETTINGS))
+
+    /* ---------------- Intents ---------------- */
+
+    /** Ouvre une adresse (intent VIEW), dans une app précise si `pkg` n'est pas vide. */
+    @JavascriptInterface
+    fun openUrl(url: String, pkg: String): Boolean {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        if (uri.scheme !in setOf("http", "https", "intent", "market") && pkg.isEmpty()) return false
+        val intent = Intent(Intent.ACTION_VIEW, uri)
+        if (pkg.isNotEmpty()) intent.setPackage(pkg)
+        return tryStart(intent) || (pkg.isNotEmpty() && tryStart(Intent(Intent.ACTION_VIEW, uri)))
+    }
+
+    /** Envoie un texte à une app (intent SEND), par exemple une demande préremplie pour Claude. */
+    @JavascriptInterface
+    fun shareText(pkg: String, text: String): Boolean {
+        if (pkg.isEmpty()) return false
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).setPackage(pkg)
+        if (intent.resolveActivity(pm) == null) return false
+        return tryStart(intent)
+    }
+
+    /* ---------------- Stockage ---------------- */
+
+    private val prefs by lazy { activity.getSharedPreferences("portal", Context.MODE_PRIVATE) }
+
+    @JavascriptInterface
+    fun storageGet(key: String): String? = prefs.getString(key, null)
+
+    @JavascriptInterface
+    fun storageSet(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+    }
+
+    /* ---------------- Écran ---------------- */
+
+    /** 0 à 1 ; une valeur négative rend la main au réglage d'Android. */
+    @JavascriptInterface
+    fun setBrightness(value: Double) = activity.runOnUiThread {
+        val attrs = activity.window.attributes
+        attrs.screenBrightness =
+            if (value < 0) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else value.toFloat().coerceIn(0.01f, 1f)
+        activity.window.attributes = attrs
+    }
+
+    @JavascriptInterface
+    fun setOrientation(mode: String) = activity.runOnUiThread {
+        activity.requestedOrientation = when (mode) {
+            "paysage" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        }
+    }
+
+    /* ---------------- Routines ---------------- */
+
+    @JavascriptInterface
+    fun scheduleRoutines(json: String) = Planificateur.enregistrer(activity, json)
+
+    /* ---------------- Lecture en cours ---------------- */
+
+    @JavascriptInterface
+    fun getMedia(): String = LectureEnCours.etatJson()
+
+    @JavascriptInterface
+    fun mediaCommand(cmd: String, arg: Double): Boolean = LectureEnCours.commande(cmd, arg.toLong())
+
+    @JavascriptInterface
+    fun openNotificationAccess(): Boolean = tryStart(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+
+    /* ---------------- Réseau ---------------- */
+
+    private val reseau = Executors.newFixedThreadPool(3)
+
+    /**
+     * Requête HTTP faite côté natif, sans contrainte CORS (agenda iCal, AnkiConnect…).
+     * La réponse revient par window.__portal.resolve(id, {status, body}).
+     */
+    @JavascriptInterface
+    fun httpRequest(id: String, method: String, url: String, headers: String, body: String) {
+        reseau.execute {
+            val resultat = JSONObject()
+            try {
+                val u = URL(url)
+                require(u.protocol == "http" || u.protocol == "https") { "Protocole refusé" }
+                val c = u.openConnection() as HttpURLConnection
+                c.requestMethod = method
+                c.connectTimeout = 10_000
+                c.readTimeout = 20_000
+                c.setRequestProperty("User-Agent", "PortalOS/0.1 (launcher personnel)")
+                val h = JSONObject(headers.ifEmpty { "{}" })
+                h.keys().forEach { c.setRequestProperty(it, h.getString(it)) }
+                if (method != "GET" && method != "HEAD") {
+                    c.doOutput = true
+                    c.outputStream.use { it.write(body.toByteArray()) }
+                }
+                val code = c.responseCode
+                val flux = if (code >= 400) c.errorStream else c.inputStream
+                resultat.put("status", code)
+                resultat.put("body", flux?.bufferedReader()?.use { it.readText() } ?: "")
+                c.disconnect()
+            } catch (t: Throwable) {
+                resultat.put("status", 0)
+                resultat.put("body", t.message ?: t.toString())
+            }
+            EvenementsWeb.resoudre(id, resultat.toString())
+        }
+    }
 
     private fun tryStart(intent: Intent): Boolean = runCatching {
         activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true

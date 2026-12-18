@@ -2,6 +2,10 @@ package app.portalos.launcher
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Bundle
@@ -15,24 +19,27 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
 
 /**
- * Activité HOME de Portal OS.
- *
- * Phase 0 : plein écran immersif, écran toujours allumé, WebView qui charge
- * l'interface locale depuis assets/web via WebViewAssetLoader (origine https,
- * donc contexte sécurisé : nécessaire pour tester Widevine en EME).
+ * Activité HOME de Portal OS : plein écran immersif, écran toujours allumé,
+ * interface web locale servie par WebViewAssetLoader (origine https : contexte sécurisé).
  */
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
     private lateinit var bridge: PortalBridge
+    private var dejaAuPremierPlan = false
+
+    /** Installation ou suppression d'une app : la grille Apps se met à jour. */
+    private val surPaquets = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = EvenementsWeb.emettre("apps", "{}")
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
         if (isDebuggable()) WebView.setWebContentsDebuggingEnabled(true)
 
         val assetLoader = WebViewAssetLoader.Builder()
@@ -46,20 +53,67 @@ class MainActivity : Activity() {
             settings.mediaPlaybackRequiresUserGesture = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            setBackgroundColor(0xFF000000.toInt())
+            settings.textZoom = 100
+            setBackgroundColor(0xFF1B2230.toInt())
             webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView,
-                    request: WebResourceRequest,
-                ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                    assetLoader.shouldInterceptRequest(request.url)
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    EvenementsWeb.pageChargee()
+                }
             }
             addJavascriptInterface(bridge, "PortalNative")
         }
+        EvenementsWeb.attacher(webView)
         setContentView(webView)
         webView.loadUrl(START_URL)
 
-        // Le script de diagnostic lit ce journal : adb logcat -d -s PortalOS
+        val filtre = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(surPaquets, filtre, RECEIVER_EXPORTED)
+        else registerReceiver(surPaquets, filtre)
+
+        LectureEnCours.demarrer(this)
+        traiter(intent)
+
+        // Le script de recette lit ce journal : adb logcat -d -s PortalOS
         Log.i(TAG, "DIAG " + bridge.getDeviceInfo())
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        traiter(intent)
+    }
+
+    /**
+     * - bouton Accueil d'Android alors que Portal OS est déjà affiché → retour à l'accueil web ;
+     * - alarme de routine → exécution côté web ;
+     * - extra « ecran » → ouvre un écran (tests de recette, raccourcis).
+     */
+    private fun traiter(intent: Intent) {
+        intent.getStringExtra(Planificateur.EXTRA_ROUTINE)?.let {
+            EvenementsWeb.emettre("routine", JSONObject().put("id", it).toString())
+        }
+        intent.getStringExtra("ecran")?.let { EvenementsWeb.emettre("ecran", it) }
+        if (intent.hasExtra("nuit")) EvenementsWeb.emettre("nuit", intent.getBooleanExtra("nuit", false).toString())
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && dejaAuPremierPlan) EvenementsWeb.emettre("accueil", "{}")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        dejaAuPremierPlan = true
+        LectureEnCours.demarrer(this)
+    }
+
+    override fun onPause() {
+        dejaAuPremierPlan = false
+        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -87,16 +141,17 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Un launcher ne se ferme pas sur « retour » : on laisse la page gérer l'historique. */
+    /** Un launcher ne se ferme pas sur « retour » : on revient à l'accueil web. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (webView.canGoBack()) webView.goBack()
+        EvenementsWeb.emettre("accueil", "{}")
     }
 
-    private fun isDebuggable(): Boolean =
-        (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    private fun isDebuggable(): Boolean = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(surPaquets) }
+        EvenementsWeb.detacher(webView)
         webView.destroy()
         super.onDestroy()
     }

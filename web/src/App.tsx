@@ -73,9 +73,12 @@ export function App() {
       if (navigation.get().nuit) return;
       aller("accueil");
     });
+    // Mode nuit demandé par le natif (recette : --ez nuit true).
+    const off3 = on("nuit", (v) => activerNuit(v === true || v === "true"));
     return () => {
       off1();
       off2();
+      off3();
     };
   }, []);
 
