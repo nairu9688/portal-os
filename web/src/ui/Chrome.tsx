@@ -7,6 +7,7 @@ import { dateLongue } from "../lib/temps";
 import type { Ecran, Theme } from "../lib/types";
 import { Pochette } from "../widgets/medias";
 import { BoutonRond, cx, Segments } from "./base";
+import { BoutonCentre } from "./CentreControle";
 
 export function BarreHaut() {
   const maintenant = useMaintenant();
@@ -63,6 +64,7 @@ export function BarreBas() {
   const media = useMedia();
   return (
     <div className="flex flex-none items-center justify-center gap-4" data-testid="barre-bas">
+      <BoutonCentre />
       <nav className="capsule flex items-center gap-1 p-1.5">
         {ONGLETS.map((o) => (
           <button

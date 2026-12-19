@@ -36,7 +36,7 @@ export interface Reglages {
   };
   luminosite: number;
   nuit: { luminosite: number; horlogeSeule: boolean };
-  orientation: "auto" | "paysage" | "portrait";
+  orientation: "auto" | "paysage" | "portrait" | "verrouille";
   /** Coupe les flous si l'appareil rame. */
   effetsAlleges: boolean;
   /** En portrait : toute l'interface, la lecture du Brief ou le cadre photo. */

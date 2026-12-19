@@ -72,6 +72,26 @@ interface NativeRaw {
   openOtherHome(composant: string): boolean;
   bubbleAllowed(): boolean;
   openOverlaySettings(): boolean;
+  getControls(): string;
+  setVolume(niveau: number): void;
+  setSystemBrightness(valeur: number): void;
+  setBluetooth(actif: boolean): boolean;
+  openWifiPanel(): boolean;
+  openBluetoothSettings(): boolean;
+}
+
+export interface Controles {
+  volume: number;
+  volumeMax: number;
+  /** Luminosité du système, de 0 à 1. */
+  luminosite: number;
+  peutEcrireReglages: boolean;
+  wifiActif: boolean;
+  wifiConnecte: boolean;
+  internet: boolean;
+  bluetoothDisponible: boolean;
+  bluetoothActif: boolean;
+  cause?: "volume" | "etat";
 }
 
 declare global {
@@ -162,6 +182,21 @@ function positionActuelle(m: MediaState): number {
   return m.enLecture ? Math.min(m.dureeMs, m.positionMs + (Date.now() - m.horodatage)) : m.positionMs;
 }
 
+let controlesSimules: Controles = {
+  volume: 8,
+  volumeMax: 18,
+  luminosite: 0.6,
+  peutEcrireReglages: true,
+  wifiActif: true,
+  wifiConnecte: true,
+  internet: true,
+  bluetoothDisponible: true,
+  bluetoothActif: false,
+};
+function emettreSimule(nom: string, donnees: unknown) {
+  setTimeout(() => window.__portal?.emit(nom, JSON.stringify(donnees)), 0);
+}
+
 const simulation: NativeRaw = {
   getDeviceInfo: () =>
     JSON.stringify({
@@ -202,6 +237,21 @@ const simulation: NativeRaw = {
   },
   bubbleAllowed: () => true,
   openOverlaySettings: () => true,
+  getControls: () => JSON.stringify(controlesSimules),
+  setVolume: (v) => {
+    controlesSimules = { ...controlesSimules, volume: v };
+    emettreSimule("controles", { ...controlesSimules, cause: "volume" });
+  },
+  setSystemBrightness: (v) => {
+    controlesSimules = { ...controlesSimules, luminosite: v };
+  },
+  setBluetooth: (a) => {
+    controlesSimules = { ...controlesSimules, bluetoothActif: a };
+    emettreSimule("controles", { ...controlesSimules, cause: "etat" });
+    return true;
+  },
+  openWifiPanel: () => true,
+  openBluetoothSettings: () => true,
   setBrightness: (v) => console.info("[simulation] luminosité", v),
   setOrientation: (m) => console.info("[simulation] orientation", m),
   scheduleRoutines: (json) => console.info("[simulation] routines", JSON.parse(json)),
@@ -249,7 +299,7 @@ export const bridge = {
   storageRemove: (key: string) => n.storageRemove(key),
   /** 0 à 1 ; -1 rend la main au réglage système. */
   setBrightness: (value: number) => n.setBrightness(value),
-  setOrientation: (mode: "auto" | "paysage" | "portrait") => n.setOrientation(mode),
+  setOrientation: (mode: "auto" | "paysage" | "portrait" | "verrouille") => n.setOrientation(mode),
   scheduleRoutines: (routines: unknown) => n.scheduleRoutines(JSON.stringify(routines)),
   media: (): MediaState | null => parse<MediaState | null>(n.getMedia(), null),
   mediaCommand: (cmd: MediaCommand, arg = 0): boolean => n.mediaCommand(cmd, arg),
@@ -262,6 +312,13 @@ export const bridge = {
   ouvrirInterfacePortal: (composant = ""): boolean => n.openOtherHome?.(composant) ?? false,
   bulleAutorisee: (): boolean => n.bubbleAllowed?.() ?? false,
   ouvrirReglageBulle: () => n.openOverlaySettings?.(),
+  controles: (): Controles | null => (n.getControls ? parse<Controles | null>(n.getControls(), null) : null),
+  setVolume: (niveau: number) => n.setVolume?.(Math.round(niveau)),
+  /** Luminosité de tout le Portal (0 à 1), ou de Portal OS seulement sans l'autorisation. */
+  setLuminositeSysteme: (v: number) => n.setSystemBrightness?.(v),
+  setBluetooth: (actif: boolean) => n.setBluetooth?.(actif) ?? false,
+  ouvrirWifi: () => n.openWifiPanel?.(),
+  ouvrirBluetooth: () => n.openBluetoothSettings?.(),
   /** Requête HTTP faite par le natif sur l'appareil : pas de contrainte CORS. */
   http(url: string, init: { method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number } = {}): Promise<HttpResponse> {
     const id = "r" + ++compteur;

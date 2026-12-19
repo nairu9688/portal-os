@@ -105,6 +105,9 @@ class MainActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(surPaquets, filtre, RECEIVER_EXPORTED)
         else registerReceiver(surPaquets, filtre)
+        // Volume (boutons physiques), Wi-Fi, Bluetooth : le centre de contrôle se met à jour.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(Controles.recepteur, Controles.filtre(), RECEIVER_EXPORTED)
+        else registerReceiver(Controles.recepteur, Controles.filtre())
 
         LectureEnCours.demarrer(this)
         traiter(intent)
@@ -192,6 +195,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(surPaquets) }
+        runCatching { unregisterReceiver(Controles.recepteur) }
         EvenementsWeb.detacher(webView)
         webView.destroy()
         super.onDestroy()

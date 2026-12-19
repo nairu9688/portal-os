@@ -5,6 +5,7 @@ import { brancherRoutines } from "./lib/actions";
 import type { Ecran } from "./lib/types";
 import { BarreBas, BarreHaut } from "./ui/Chrome";
 import { Fond, useFondEffectif } from "./ui/Fond";
+import { CentreControle, IndicateurVolume } from "./ui/CentreControle";
 import { photosFond } from "./lib/fonds";
 import { Accueil } from "./screens/Accueil";
 import { Apps } from "./screens/Apps";
@@ -114,6 +115,8 @@ export function App() {
             <BarreBas />
           </div>
         )}
+        {!(scene.portrait && r.portrait !== "interface") && <CentreControle />}
+        <IndicateurVolume />
       </div>
       {nav.nuit && <Nuit />}
     </div>

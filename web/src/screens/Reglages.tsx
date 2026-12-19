@@ -415,6 +415,7 @@ function Ecran() {
             { valeur: "auto", libelle: "Auto" },
             { valeur: "paysage", libelle: "Paysage" },
             { valeur: "portrait", libelle: "Portrait" },
+            { valeur: "verrouille", libelle: "Verrouillée" },
           ]}
           valeur={r.orientation}
           onChange={(orientation) => {

@@ -238,9 +238,53 @@ class PortalBridge(private val activity: Activity) {
         activity.requestedOrientation = when (mode) {
             "paysage" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            "verrouille" -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
             else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
     }
+
+    /* ---------------- Centre de contrôle ---------------- */
+
+    private val audio by lazy { activity.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager }
+
+    /** État des réglages rapides : volume, luminosité du système, Wi-Fi, Bluetooth. */
+    @JavascriptInterface
+    fun getControls(): String = Controles.etat(activity, audio).toString()
+
+    /** Volume de la musique, de 0 à volumeMax. */
+    @JavascriptInterface
+    fun setVolume(niveau: Int) {
+        val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, niveau.coerceIn(0, max), 0)
+    }
+
+    /**
+     * Luminosité de tout le Portal (0 à 1) si Portal OS a le droit de modifier les réglages
+     * (adb shell appops set app.portalos.launcher WRITE_SETTINGS allow) ;
+     * sinon, seulement pendant que Portal OS est affiché.
+     */
+    @JavascriptInterface
+    fun setSystemBrightness(valeur: Double) {
+        if (Controles.peutEcrire(activity)) {
+            val cr = activity.contentResolver
+            Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, (valeur.coerceIn(0.0, 1.0) * 255).toInt().coerceAtLeast(1))
+            setBrightness(-1.0)
+        } else {
+            setBrightness(valeur)
+        }
+    }
+
+    @JavascriptInterface
+    fun setBluetooth(actif: Boolean): Boolean = Controles.bluetooth(actif)
+
+    @JavascriptInterface
+    fun openWifiPanel(): Boolean =
+        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && tryStart(Intent(Settings.Panel.ACTION_WIFI)))
+            || tryStart(Intent(Settings.ACTION_WIFI_SETTINGS))
+
+    @JavascriptInterface
+    fun openBluetoothSettings(): Boolean = tryStart(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
 
     /* ---------------- Routines ---------------- */
 
