@@ -29,8 +29,20 @@ jobs:
         with:
           # Sans cette liste, l'action tente d'installer le paquet « tools », retiré du SDK.
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Clé de signature (secret GitHub)
+        env:
+          SIGNATURE_KEYSTORE_B64: ${{ secrets.SIGNATURE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$SIGNATURE_KEYSTORE_B64" ]; then
+            echo "$SIGNATURE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/portal-os.jks"
+            echo "SIGNATURE_FICHIER=$RUNNER_TEMP/portal-os.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Pas de clé de signature : l'APK ne pourra pas mettre à jour celui du Portal."
+          fi
       - name: Construire l'APK de debug (interface web comprise)
         working-directory: android
+        env:
+          SIGNATURE_MDP: ${{ secrets.SIGNATURE_MDP }}
         run: ./gradlew assembleDebug --console=plain
       - uses: actions/upload-artifact@v4
         with:

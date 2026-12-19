@@ -4,6 +4,7 @@ build/
 .gradle/
 local.properties
 *.keystore
+*.jks
 .env
 .DS_Store
 

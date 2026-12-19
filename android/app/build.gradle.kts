@@ -1,7 +1,23 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+/*
+ * Clé de signature fixe, pour que chaque APK (construit ici ou par GitHub) puisse
+ * mettre à jour le précédent sur le Portal. Jamais commitée : elle vient de
+ * local.properties (signature.fichier, signature.mdp) ou des variables
+ * SIGNATURE_FICHIER et SIGNATURE_MDP (secrets GitHub en CI).
+ * Sans elle, Gradle signe avec la clé de debug de la machine.
+ */
+val proprietesLocales = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val fichierSignature = (proprietesLocales.getProperty("signature.fichier") ?: System.getenv("SIGNATURE_FICHIER"))
+    ?.let { file(it) }?.takeIf { it.exists() }
+val mdpSignature = proprietesLocales.getProperty("signature.mdp") ?: System.getenv("SIGNATURE_MDP")
 
 android {
     namespace = "app.portalos.launcher"
@@ -9,16 +25,28 @@ android {
 
     defaultConfig {
         applicationId = "app.portalos.launcher"
-        // Le Portal Mini tourne sous un fork d'Android 9 ou 10 : on vise large.
+        // Le Portal tourne sous Android 9 ou 10 selon le modèle (le nôtre : 10).
         minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "0.0.1-phase0"
     }
 
+    signingConfigs {
+        if (fichierSignature != null && mdpSignature != null) {
+            create("portal") {
+                storeFile = fichierSignature
+                storePassword = mdpSignature
+                keyAlias = "portal-os"
+                keyPassword = mdpSignature
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
+            signingConfigs.findByName("portal")?.let { signingConfig = it }
         }
     }
 
