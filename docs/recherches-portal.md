@@ -26,7 +26,12 @@ Sources lues : dépôts GitHub (clonés), docs Meta, blog androne.dev. Reddit n'
 
 ## Pièges connus
 
-- **Apple Music installé sur le Portal fait planter le Centre de contrôle de Meta** (`com.facebook.alohaapps.controlcenter`, app système persistante). Constaté le 19 décembre 2026 sur notre Portal 10" 2e génération. Sa session média contient un objet Apple (`com.apple.android.music.playback.player.MediaPlayer$PlaybackFormat`) que le Centre de contrôle ne sait pas lire. Il plante en boucle (`ClassNotFoundException` dans `PlayerView.onAttachedToWindow`), et Android finit par afficher l'écran « Portal Recovery » qui propose une réinitialisation d'usine. **Choisir Cancel**. Ne pas lire de musique avec l'app Apple Music sur le Portal : passer par AirPlay depuis l'iPhone.
+- **Apple Music installé sur le Portal fait planter le Centre de contrôle de Meta** (`com.facebook.alohaapps.controlcenter`, app système persistante). Constaté le 19 décembre 2026 sur notre Portal 10" 2e génération. Sa session média contient un objet Apple (`com.apple.android.music.playback.player.MediaPlayer$PlaybackFormat`) que le Centre de contrôle ne sait pas lire. Il plante en boucle (`ClassNotFoundException` dans `PlayerView.onAttachedToWindow`), et Android finit par afficher l'écran « Portal Recovery » qui propose une réinitialisation d'usine. **Choisir Cancel**.
+  - Ce qui **ne marche pas** :
+    - `pm disable-user` : Android relance quand même les apps persistantes au démarrage ;
+    - `appops … SYSTEM_ALERT_WINDOW deny`, la méthode d'OpenPortal : le réglage est effacé au redémarrage, et le panneau utilise une fenêtre système (`KEYGUARD_DIALOG`) que ce réglage ne bloque pas.
+  - **Solution retenue** (20 décembre 2026) : `adb shell pm uninstall -k --user 0 com.facebook.alohaapps.controlcenter`. L'app reste dans le système mais n'est plus installée pour l'utilisateur, donc elle n'est plus démarrée. Le panneau de Meta disparaît, et Apple Music joue sans plantage. Portal OS a son propre centre de contrôle.
+  - Pour annuler : `adb shell cmd package install-existing com.facebook.alohaapps.controlcenter`.
 
 - **Ne pas toucher à « Taille d'affichage »** dans les Réglages du Portal : risque de boucle de démarrage. Si ADB est encore actif, `adb shell wm density reset` répare. Sinon, il faut une réinitialisation d'usine ([OpenPortal](https://github.com/andronedev/openportal)).
 - **Une réinitialisation d'usine** avec une connexion qui ne marche plus peut transformer le Portal en brique : on ne repasse plus l'écran de connexion. À éviter.
