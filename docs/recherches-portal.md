@@ -15,6 +15,15 @@ Sources lues : dépôts GitHub (clonés), docs Meta, blog androne.dev. Reddit n'
 - Modèles : Android 9 (API 28) pour les Portal et Portal+ de 2018 et le Portal TV. Android 10 (API 29) pour les modèles de 2019 et 2021.
 - Accès ADB simple, sans root. Le bootloader refuse le déverrouillage ([Immortal, limitations](https://github.com/starbrightlab/immortal/blob/main/docs/limitations.md)).
 
+### Configuration bloquée (décembre 2026)
+
+- WhatsApp : le QR code ne s'affiche jamais. Facebook : la connexion **a marché le 18 décembre 2026** sur un Portal 10" 2e génération, **avec un compte Facebook créé exprès pour l'appareil** ([panel-assistant.io](https://panel-assistant.io/hardware/panels/meta/portal-10-gen2/)).
+- Même source : refuser le téléchargement du firmware pendant la configuration si possible. Ne jamais supprimer le compte ni désactiver l'app de configuration de Meta : sans compte, plus moyen de réactiver ADB.
+- Le PIN demandé pour ADB est celui défini pendant la configuration.
+- L'interrupteur ADB Enabled ne change pas d'apparence : vérifier avec `adb devices`. Il se coupe à chaque redémarrage.
+- Réinitialisation matérielle : débrancher l'alimentation et le câble USB, maintenir les deux boutons de volume, rebrancher l'alimentation. Avec un câble USB branché, cette combinaison fait passer en mode EDL. À éviter : la reconfiguration dépend des serveurs de Meta ([issue #49](https://github.com/jxlarrea/portal-root-kiosk-satellite/issues/49), [techo5-panel](https://github.com/HuskerMinion/techo5-panel/blob/main/docs/install.md)).
+- Pas de route connue vers ADB sans finir la configuration.
+
 ## Pièges connus
 
 - **Ne pas toucher à « Taille d'affichage »** dans les Réglages du Portal : risque de boucle de démarrage. Si ADB est encore actif, `adb shell wm density reset` répare. Sinon, il faut une réinitialisation d'usine ([OpenPortal](https://github.com/andronedev/openportal)).
