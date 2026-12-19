@@ -26,6 +26,9 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@v3
+        with:
+          # Sans cette liste, l'action tente d'installer le paquet « tools », retiré du SDK.
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
       - name: Construire l'APK de debug (interface web comprise)
         working-directory: android
         run: ./gradlew assembleDebug --console=plain
