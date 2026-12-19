@@ -122,3 +122,49 @@ export function layoutValide(layout: unknown): layout is Placement[] {
   }
   return true;
 }
+
+/* ------------------------------------------------------------------ */
+/* Portrait : 2 colonnes × 4 rangées                                   */
+/* ------------------------------------------------------------------ */
+
+export const COLONNES_PORTRAIT = 2;
+export const RANGEES_PORTRAIT = 4;
+
+/**
+ * Réorganise la disposition paysage (4 × 2) pour le portrait (2 × 4) :
+ * la moitié gauche de l'accueil va en haut, la moitié droite en dessous.
+ * Un widget à cheval sur les deux moitiés prend la première place libre ;
+ * s'il n'y en a plus, il n'est pas affiché en portrait.
+ */
+export function versPortrait(layout: Placement[]): Placement[] {
+  const occ = new Set<string>();
+  const libre = (taille: Taille, col: number, row: number) => {
+    const [w, h] = SPANS[taille];
+    if (col < 0 || row < 0 || col + w > COLONNES_PORTRAIT || row + h > RANGEES_PORTRAIT) return false;
+    for (let c = col; c < col + w; c++) for (let r = row; r < row + h; r++) if (occ.has(c + ":" + r)) return false;
+    return true;
+  };
+  const prendre = (p: Placement, col: number, row: number): Placement => {
+    const [w, h] = SPANS[p.taille];
+    for (let c = col; c < col + w; c++) for (let r = row; r < row + h; r++) occ.add(c + ":" + r);
+    return { ...p, col, row };
+  };
+  const ordre = [...layout].sort((a, b) => (a.col >= 2 ? 1 : 0) - (b.col >= 2 ? 1 : 0) || a.row - b.row || a.col - b.col);
+  const places: Placement[] = [];
+  const reportes: Placement[] = [];
+  for (const p of ordre) {
+    const [w] = SPANS[p.taille];
+    const aCheval = p.col < 2 && p.col + w > 2;
+    const col = p.col % 2;
+    const row = p.row + (p.col >= 2 ? 2 : 0);
+    if (!aCheval && libre(p.taille, col, row)) places.push(prendre(p, col, row));
+    else reportes.push(p);
+  }
+  for (const p of reportes) {
+    let place: Placement | null = null;
+    for (let row = 0; row < RANGEES_PORTRAIT && !place; row++)
+      for (let col = 0; col < COLONNES_PORTRAIT && !place; col++) if (libre(p.taille, col, row)) place = prendre(p, col, row);
+    if (place) places.push(place);
+  }
+  return places;
+}

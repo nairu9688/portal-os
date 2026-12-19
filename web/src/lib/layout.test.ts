@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajouter, deplacer, deposer, layoutValide, peutPlacer, placeLibre, redimensionner } from "./layout";
+import { ajouter, deplacer, deposer, layoutValide, peutPlacer, placeLibre, redimensionner, versPortrait } from "./layout";
 import type { Placement } from "./types";
 
 const base: Placement[] = [
@@ -62,5 +62,28 @@ describe("grille d'accueil", () => {
   it("rejette une disposition corrompue", () => {
     expect(layoutValide([{ ...base[0] }, { ...base[0], id: "x" }])).toBe(false);
     expect(layoutValide("n'importe quoi")).toBe(false);
+  });
+});
+
+describe("versPortrait", () => {
+  const P = (kind: string, taille: "petit" | "moyen" | "grand", col: number, row: number) => ({ id: kind, kind: kind as never, taille, col, row });
+
+  it("met la moitié gauche en haut et la moitié droite en dessous", () => {
+    const l = [P("horloge", "moyen", 0, 0), P("cd", "petit", 2, 0), P("meteo", "petit", 3, 0), P("agenda", "moyen", 0, 1), P("assistant", "moyen", 2, 1)];
+    const p = versPortrait(l);
+    const pos = Object.fromEntries(p.map((x) => [x.id, [x.col, x.row]]));
+    expect(pos).toEqual({ horloge: [0, 0], agenda: [0, 1], cd: [0, 2], meteo: [1, 2], assistant: [0, 3] });
+  });
+
+  it("replace un widget à cheval sur les deux moitiés", () => {
+    const l = [P("a", "petit", 0, 0), P("b", "moyen", 1, 0), P("c", "petit", 3, 0)];
+    const p = versPortrait(l);
+    expect(p.find((x) => x.id === "b")).toMatchObject({ col: 0, row: 1 });
+    expect(p).toHaveLength(3);
+  });
+
+  it("garde un grand widget entier", () => {
+    const p = versPortrait([P("g", "grand", 2, 0), P("h", "moyen", 0, 0)]);
+    expect(p.find((x) => x.id === "g")).toMatchObject({ col: 0, row: 2 });
   });
 });

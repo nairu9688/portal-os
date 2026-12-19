@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { on } from "./lib/bridge";
-import { activerNuit, aller, navigation, reglages } from "./lib/etat";
+import { activerNuit, aller, navigation, reglages, scene as sceneEtat } from "./lib/etat";
 import { brancherRoutines } from "./lib/actions";
 import type { Ecran } from "./lib/types";
 import { BarreBas, BarreHaut } from "./ui/Chrome";
@@ -63,6 +63,7 @@ export function App() {
   const r = reglages.use();
   const nav = navigation.use();
   const scene = useScene();
+  useEffect(() => sceneEtat.set({ portrait: scene.portrait }), [scene.portrait]);
   const photos = photosFond.use();
   // Cadre photo en portrait : les photos importées défilent, quel que soit le fond choisi.
   const fondDemande = scene.portrait && r.portrait === "cadre" && photos.length > 0 ? "photos" : r.fond;
@@ -100,9 +101,9 @@ export function App() {
         data-testid="scene"
       >
         <Fond fond={fondEffectif} theme={r.theme} voile={r.voileFond} />
-        {scene.portrait ? (
+        {scene.portrait && r.portrait !== "interface" ? (
           <Portrait />
-        ) : nav.modifier && nav.ecran === "accueil" ? (
+        ) : nav.modifier && nav.ecran === "accueil" && !scene.portrait ? (
           <Accueil />
         ) : (
           <div className="relative flex h-full flex-col gap-5 px-8 py-5">

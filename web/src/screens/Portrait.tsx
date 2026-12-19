@@ -20,6 +20,7 @@ export function Portrait() {
         <Segments
           className="absolute right-8 top-8"
           options={[
+            { valeur: "interface", libelle: "Interface" },
             { valeur: "lecture", libelle: "Lecture" },
             { valeur: "cadre", libelle: "Cadre photo" },
           ]}
@@ -57,6 +58,7 @@ export function Portrait() {
       <Segments
         className="self-center"
         options={[
+          { valeur: "interface", libelle: "Interface" },
           { valeur: "lecture", libelle: "Lecture" },
           { valeur: "cadre", libelle: "Cadre photo" },
         ]}

@@ -39,7 +39,8 @@ export interface Reglages {
   orientation: "auto" | "paysage" | "portrait";
   /** Coupe les flous si l'appareil rame. */
   effetsAlleges: boolean;
-  portrait: "lecture" | "cadre";
+  /** En portrait : toute l'interface, la lecture du Brief ou le cadre photo. */
+  portrait: "interface" | "lecture" | "cadre";
 }
 
 export const REGLAGES_PAR_DEFAUT: Reglages = {
@@ -65,7 +66,7 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   nuit: { luminosite: 0.02, horlogeSeule: true },
   orientation: "auto",
   effetsAlleges: false,
-  portrait: "lecture",
+  portrait: "interface",
 };
 
 export const LAYOUT_PAR_DEFAUT: Placement[] = [
@@ -115,3 +116,6 @@ export function activerNuit(actif: boolean) {
 
 // Les routines sont recopiées côté natif pour être déclenchées même app fermée.
 routines.subscribe(() => bridge.scheduleRoutines(routines.get()));
+
+/** Orientation de l'écran, tenue à jour par App (le Portal pivote tout seul). */
+export const scene = memoire<{ portrait: boolean }>({ portrait: false });

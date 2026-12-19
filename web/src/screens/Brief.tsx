@@ -58,8 +58,8 @@ export function Brief() {
           </>
         }
       />
-      <div className="flex min-h-0 grow gap-5">
-        <Panneau className="defile flex w-[420px] flex-none flex-col gap-2 p-4">
+      <div className="flex min-h-0 grow gap-5 portrait:flex-col">
+        <Panneau className="defile flex w-[420px] flex-none flex-col gap-2 p-4 portrait:h-[300px] portrait:w-full">
           {articles.map((a, i) => (
             <button key={i} onClick={() => setIndex(i)} className={cx("appui rounded-[22px] p-4 text-left", i === index ? "bg-white/20" : "")}>
               <span className="line-clamp-3 text-[21px] font-semibold leading-[27px]">{a.titre}</span>

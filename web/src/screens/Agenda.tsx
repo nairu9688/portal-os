@@ -49,8 +49,8 @@ export function Agenda() {
           </>
         }
       />
-      <div className="flex min-h-0 grow gap-5">
-        <Panneau className="relative flex min-w-0 grow flex-col px-6 py-5">
+      <div className="flex min-h-0 grow gap-5 portrait:flex-col">
+        <Panneau className="relative flex min-h-0 min-w-0 grow flex-col px-6 py-5">
           {journees.map((e) => (
             <div key={e.id} className="creux mb-3 rounded-[16px] px-4 py-2 text-[19px] font-semibold">
               {e.titre} · toute la journée
@@ -106,7 +106,7 @@ function ListeTaches() {
   };
   const triees = [...liste.filter((t) => !t.faite), ...liste.filter((t) => t.faite)];
   return (
-    <Panneau className="flex w-[460px] flex-none flex-col gap-3 px-6 py-5">
+    <Panneau className="flex w-[460px] flex-none flex-col gap-3 px-6 py-5 portrait:h-[330px] portrait:w-full">
       <div className="flex items-center justify-between">
         <span className="titre-widget">Tâches</span>
         <Exemple />

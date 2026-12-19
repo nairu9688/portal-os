@@ -423,9 +423,10 @@ function Ecran() {
           }}
         />
       </Ligne>
-      <Ligne titre="En portrait" texte="Lecture du Brief ou cadre photo">
+      <Ligne titre="En portrait" texte="Toute l'interface, la lecture du Brief ou un cadre photo">
         <Segments
           options={[
+            { valeur: "interface", libelle: "Interface" },
             { valeur: "lecture", libelle: "Lecture" },
             { valeur: "cadre", libelle: "Cadre photo" },
           ]}
@@ -451,6 +452,36 @@ function useEme() {
   return etat;
 }
 
+/** Aller-retour avec l'interface Portal de Meta. */
+function InterfacePortal() {
+  const accueils = bridge.autresAccueils();
+  const [bulle, setBulle] = useState(() => bridge.bulleAutorisee());
+  useEffect(() => {
+    // Revient du réglage Android : on relit l'autorisation.
+    const f = () => document.visibilityState === "visible" && setBulle(bridge.bulleAutorisee());
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  }, []);
+  return (
+    <>
+      <Ligne
+        titre="Interface Portal d'origine"
+        texte={accueils.length ? `${accueils.map((a) => a.nom).join(", ")} · aussi depuis le bouton Portal en haut de l'écran` : "Introuvable sur cet appareil"}
+      >
+        <Bouton disabled={!accueils.length} onClick={() => bridge.ouvrirInterfacePortal()} testId="ouvrir-portal">
+          Ouvrir
+        </Bouton>
+      </Ligne>
+      <Ligne
+        titre="Bulle de retour"
+        texte={bulle ? "Autorisée : une bulle ramène à Portal OS depuis l'interface Portal" : "À autoriser : afficher par-dessus les autres apps"}
+      >
+        {!bulle && <Bouton onClick={() => bridge.ouvrirReglageBulle()}>Autoriser</Bouton>}
+      </Ligne>
+    </>
+  );
+}
+
 function Appareil() {
   const i = bridge.deviceInfo();
   const eme = useEme();
@@ -468,6 +499,7 @@ function Appareil() {
   return (
     <>
       {!estSurAppareil && <p className="texte-2 pb-3 text-[18px]">Aperçu dans un navigateur : valeurs simulées.</p>}
+      <InterfacePortal />
       {lignes.map(([t, v]) => (
         <Ligne key={t} titre={t} texte={v} />
       ))}
@@ -486,14 +518,14 @@ export function Reglages() {
   return (
     <div className="flex h-full flex-col gap-5">
       <EnTete titre="Réglages" />
-      <div className="flex min-h-0 grow gap-5">
-        <Panneau className="flex w-[340px] flex-none flex-col gap-1 p-3">
+      <div className="flex min-h-0 grow gap-5 portrait:flex-col">
+        <Panneau className="flex w-[340px] flex-none flex-col gap-1 p-3 portrait:w-full portrait:flex-row portrait:flex-wrap">
           {SECTIONS.map((s) => (
             <button
               key={s.id}
               onClick={() => setSection(s.id)}
               data-testid={`section-${s.id}`}
-              className={cx("appui min-h-[60px] rounded-[20px] px-5 text-left text-[20px] font-semibold", section === s.id ? "bg-white text-encre" : "")}
+              className={cx("appui min-h-[60px] rounded-[20px] px-5 text-left text-[20px] font-semibold portrait:min-h-[56px] portrait:px-4 portrait:text-[18px]", section === s.id ? "bg-white text-encre" : "")}
             >
               {s.nom}
             </button>

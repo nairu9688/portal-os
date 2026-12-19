@@ -1,6 +1,6 @@
-import { Pause, Play, Settings } from "lucide-react";
+import { ArrowLeftRight, Pause, Play, Settings } from "lucide-react";
 import { bridge } from "../lib/bridge";
-import { aller, navigation, reglages } from "../lib/etat";
+import { aller, navigation, reglages, scene } from "../lib/etat";
 import { useMaintenant } from "../lib/horloge";
 import { useMedia } from "../lib/media";
 import { dateLongue } from "../lib/temps";
@@ -12,6 +12,7 @@ export function BarreHaut() {
   const maintenant = useMaintenant();
   const { theme } = reglages.use();
   const { ecran } = navigation.use();
+  const { portrait } = scene.use();
   return (
     <div className="flex h-[56px] flex-none items-center justify-between px-2" data-testid="barre-haut">
       <span className="text-[20px] font-semibold leading-[26px]">{dateLongue(maintenant)}</span>
@@ -24,7 +25,7 @@ export function BarreHaut() {
           valeur={theme}
           onChange={(t) => reglages.set((r) => ({ ...r, theme: t }))}
         />
-        {ecran === "accueil" && (
+        {ecran === "accueil" && !portrait && (
           <button
             data-testid="modifier"
             onClick={() => navigation.set((n) => ({ ...n, modifier: true }))}
@@ -33,6 +34,15 @@ export function BarreHaut() {
             Modifier
           </button>
         )}
+        <button
+          data-testid="interface-portal"
+          aria-label="Ouvrir l'interface Portal"
+          onClick={() => bridge.ouvrirInterfacePortal()}
+          className="capsule appui flex h-[52px] items-center gap-2 px-5 text-[17px] font-semibold"
+        >
+          <ArrowLeftRight size={20} strokeWidth={1.75} />
+          Portal
+        </button>
         <BoutonRond label="Réglages" taille={52} onClick={() => aller("reglages")}>
           <Settings size={24} strokeWidth={1.75} />
         </BoutonRond>
@@ -44,12 +54,12 @@ export function BarreHaut() {
 const ONGLETS: { ecran: Ecran; libelle: string }[] = [
   { ecran: "accueil", libelle: "Accueil" },
   { ecran: "apps", libelle: "Apps" },
-  { ecran: "musique", libelle: "Now Playing" },
   { ecran: "watch", libelle: "Watch" },
 ];
 
 export function BarreBas() {
   const { ecran } = navigation.use();
+  const { portrait } = scene.use();
   const media = useMedia();
   return (
     <div className="flex flex-none items-center justify-center gap-4" data-testid="barre-bas">
@@ -71,7 +81,7 @@ export function BarreBas() {
             <span className="overflow-hidden rounded-full">
               <Pochette media={media} taille={52} rayon={26} />
             </span>
-            <span className="flex max-w-[200px] flex-col">
+            <span className={cx("flex max-w-[200px] flex-col", portrait && "hidden")}>
               <span className="truncate text-[18px] font-semibold leading-[22px]">{media.titre}</span>
               <span className="texte-2 truncate text-[17px] leading-[20px]">{media.source}</span>
             </span>

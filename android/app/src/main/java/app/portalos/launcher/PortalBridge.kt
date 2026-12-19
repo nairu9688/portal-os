@@ -120,6 +120,50 @@ class PortalBridge(private val activity: Activity) {
     fun openHomeSettings(): Boolean = tryStart(Intent(Settings.ACTION_HOME_SETTINGS))
         || tryStart(Intent(Settings.ACTION_SETTINGS))
 
+    /**
+     * Autres apps d'accueil installées (l'interface Portal de Meta en premier lieu),
+     * sans Portal OS ni l'écran de démarrage des Paramètres.
+     */
+    private fun autresAccueils(): List<android.content.pm.ResolveInfo> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        @Suppress("DEPRECATION")
+        return pm.queryIntentActivities(intent, 0).filter {
+            val p = it.activityInfo.packageName
+            p != activity.packageName && p != "com.android.settings" && !it.activityInfo.name.endsWith("FallbackHome")
+        }
+    }
+
+    @JavascriptInterface
+    fun listOtherHomes(): String = JSONArray().apply {
+        autresAccueils().forEach {
+            put(JSONObject().put("package", it.activityInfo.packageName).put("activite", it.activityInfo.name).put("nom", it.loadLabel(pm).toString()))
+        }
+    }.toString()
+
+    /**
+     * Ouvre l'interface Portal d'origine sans changer l'app d'accueil par défaut,
+     * et affiche la bulle qui permet de revenir. `composant` vide = le premier trouvé.
+     */
+    @JavascriptInterface
+    fun openOtherHome(composant: String): Boolean {
+        val cible = autresAccueils().firstOrNull { composant.isEmpty() || "${it.activityInfo.packageName}/${it.activityInfo.name}" == composant }
+            ?: return false
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .setClassName(cible.activityInfo.packageName, cible.activityInfo.name)
+        if (!tryStart(intent)) return false
+        BulleRetour.montrer(activity)
+        return true
+    }
+
+    @JavascriptInterface
+    fun bubbleAllowed(): Boolean = BulleRetour.autorisee(activity)
+
+    /** Ouvre le réglage Android « afficher par-dessus les autres apps ». */
+    @JavascriptInterface
+    fun openOverlaySettings(): Boolean =
+        tryStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + activity.packageName)))
+            || tryStart(Intent(Settings.ACTION_SETTINGS))
+
     /** Ouvre les Paramètres Android : porte de sortie si le launcher pose problème. */
     @JavascriptInterface
     fun openSystemSettings(): Boolean = tryStart(Intent(Settings.ACTION_SETTINGS))

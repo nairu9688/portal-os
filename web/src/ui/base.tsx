@@ -155,17 +155,17 @@ export function BoutonRond({
 /** En-tête des écrans secondaires : retour à l'accueil + titre + actions. */
 export function EnTete({ titre, sousTitre, actions, retour = true }: { titre: string; sousTitre?: string; actions?: ReactNode; retour?: boolean }) {
   return (
-    <div className="flex flex-none items-center gap-4 px-2">
+    <div className="flex flex-none items-center gap-4 px-2 portrait:flex-wrap portrait:gap-y-3">
       {retour && (
         <BoutonRond label="Retour à l'accueil" onClick={() => aller("accueil")}>
           <ChevronLeft size={30} strokeWidth={1.75} />
         </BoutonRond>
       )}
-      <div className="min-w-0 grow">
+      <div className="min-w-0 grow portrait:min-w-[300px]">
         <h1 className="text-[32px] font-semibold leading-[38px] tracking-[-0.01em]">{titre}</h1>
         {sousTitre && <p className="texte-2 text-[18px] leading-[24px]">{sousTitre}</p>}
       </div>
-      {actions && <div className="flex flex-none items-center gap-3">{actions}</div>}
+      {actions && <div className="flex flex-none items-center gap-3 portrait:ml-auto">{actions}</div>}
     </div>
   );
 }

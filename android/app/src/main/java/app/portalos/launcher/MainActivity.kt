@@ -137,6 +137,7 @@ class MainActivity : Activity() {
         super.onResume()
         dejaAuPremierPlan = true
         LectureEnCours.demarrer(this)
+        BulleRetour.cacher(this)
     }
 
     override fun onPause() {

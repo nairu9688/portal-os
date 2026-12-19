@@ -153,8 +153,8 @@ export function Routines() {
           </Bouton>
         }
       />
-      <div className="flex min-h-0 grow gap-5">
-        <Panneau className="defile flex w-[520px] flex-none flex-col gap-2 p-4">
+      <div className="flex min-h-0 grow gap-5 portrait:flex-col">
+        <Panneau className="defile flex w-[520px] flex-none flex-col gap-2 p-4 portrait:h-[360px] portrait:w-full">
           {[...liste]
             .sort((a, b) => a.heure.localeCompare(b.heure))
             .map((r) => {
@@ -178,7 +178,7 @@ export function Routines() {
               );
             })}
         </Panneau>
-        <Panneau className="min-w-0 grow px-8 py-6">
+        <Panneau className="min-h-0 min-w-0 grow px-8 py-6">
           {courante ? <Editeur key={courante.id} routine={courante} onChange={maj} /> : <p className="texte-2 text-[21px]">Choisis une routine ou crées-en une.</p>}
         </Panneau>
       </div>

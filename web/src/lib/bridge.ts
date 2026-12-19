@@ -68,6 +68,10 @@ interface NativeRaw {
   httpRequest(id: string, method: string, url: string, headers: string, body: string): void;
   openHomeSettings(): boolean;
   openSystemSettings(): boolean;
+  listOtherHomes(): string;
+  openOtherHome(composant: string): boolean;
+  bubbleAllowed(): boolean;
+  openOverlaySettings(): boolean;
 }
 
 declare global {
@@ -191,6 +195,13 @@ const simulation: NativeRaw = {
   storageGet: (k) => localStorage.getItem("portal:" + k),
   storageSet: (k, v) => localStorage.setItem("portal:" + k, v),
   storageRemove: (k) => localStorage.removeItem("portal:" + k),
+  listOtherHomes: () => JSON.stringify([{ package: "com.facebook.portal", activite: "com.facebook.portal.Home", nom: "Portal" }]),
+  openOtherHome: (c) => {
+    console.info("[simulation] interface Portal", c);
+    return true;
+  },
+  bubbleAllowed: () => true,
+  openOverlaySettings: () => true,
   setBrightness: (v) => console.info("[simulation] luminosité", v),
   setOrientation: (m) => console.info("[simulation] orientation", m),
   scheduleRoutines: (json) => console.info("[simulation] routines", JSON.parse(json)),
@@ -245,6 +256,12 @@ export const bridge = {
   openNotificationAccess: () => n.openNotificationAccess(),
   openHomeSettings: () => n.openHomeSettings(),
   openSystemSettings: () => n.openSystemSettings(),
+  /** Autres apps d'accueil (l'interface Portal de Meta). */
+  autresAccueils: (): { package: string; activite: string; nom: string }[] => parse(n.listOtherHomes?.() ?? "[]", []),
+  /** Ouvre l'interface Portal d'origine ; une bulle flottante permet de revenir. */
+  ouvrirInterfacePortal: (composant = ""): boolean => n.openOtherHome?.(composant) ?? false,
+  bulleAutorisee: (): boolean => n.bubbleAllowed?.() ?? false,
+  ouvrirReglageBulle: () => n.openOverlaySettings?.(),
   /** Requête HTTP faite par le natif sur l'appareil : pas de contrainte CORS. */
   http(url: string, init: { method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number } = {}): Promise<HttpResponse> {
     const id = "r" + ++compteur;

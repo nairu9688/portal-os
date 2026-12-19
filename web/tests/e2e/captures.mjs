@@ -78,16 +78,26 @@ for (const [nom, q] of CAS) {
   await page.close();
 }
 
-for (const [nom, q] of [["15-portrait-lecture", ""], ["16-portrait-cadre", ""]]) {
+// Portrait (le Portal pivote) : toute l'interface, puis les modes Lecture et Cadre photo.
+const ECRANS_PORTRAIT = ["accueil", "apps", "musique", "watch", "agenda", "brief", "espanol", "prepa", "routines", "reglages"];
+for (const [nom, q, mode] of [
+  ...ECRANS_PORTRAIT.map((e, i) => [`p${String(i + 1).padStart(2, "0")}-${e}`, "?ecran=" + e, "interface"]),
+  ["15-portrait-lecture", "", "lecture"],
+  ["16-portrait-cadre", "", "cadre"],
+]) {
   const page = await navigateur.newPage({ viewport: { width: 800, height: 1280 }, deviceScaleFactor: 1 });
+  const erreurs = [];
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  await page.goto(BASE);
+  await page.evaluate((m) => {
+    const r = JSON.parse(localStorage.getItem("portal:reglages") ?? "{}");
+    localStorage.setItem("portal:reglages", JSON.stringify({ ...r, portrait: m }));
+  }, mode);
   await page.goto(BASE + q);
-  if (nom.includes("cadre")) {
-    await page.waitForTimeout(500);
-    await page.getByRole("tab", { name: "Cadre photo" }).click();
-  }
   await page.waitForTimeout(2000);
   await page.screenshot({ path: `${OUT}/${nom}.png` });
-  console.log(`✓ ${nom}`);
+  console.log(`✓ ${nom}${erreurs.length ? "  erreurs : " + erreurs.join(" | ") : ""}`);
+  if (erreurs.length) problemes++;
   await verifier(page, nom);
   await page.close();
 }

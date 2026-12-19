@@ -1,7 +1,7 @@
 import { useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { Check, Minus, Plus, Search } from "lucide-react";
-import { disposition, navigation } from "../lib/etat";
-import { ajouter, deplacer, deposer, recaler, redimensionner, retirer, SPANS } from "../lib/layout";
+import { disposition, navigation, scene } from "../lib/etat";
+import { ajouter, deplacer, deposer, recaler, redimensionner, retirer, SPANS, versPortrait } from "../lib/layout";
 import type { Categorie, Placement, Taille, WidgetKind } from "../lib/types";
 import { DIMENSIONS, Widget } from "../widgets/Widget";
 import { CATEGORIES, INITIALE_TAILLE, LIBELLE_TAILLE, REGISTRE, WIDGETS } from "../widgets/registry";
@@ -24,6 +24,8 @@ function rect(p: Pick<Placement, "taille" | "col" | "row">) {
 export function Accueil() {
   const layout = disposition.use();
   const { modifier } = navigation.use();
+  const { portrait } = scene.use();
+  if (portrait) return <AccueilPortrait />;
   if (modifier) return <Editeur />;
   return (
     <div className="relative flex-none" style={{ width: GRILLE_L, height: GRILLE_H }} data-testid="grille">
@@ -32,6 +34,23 @@ export function Accueil() {
           <Widget kind={p.kind} taille={p.taille} />
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Portrait : la même disposition, réorganisée sur 2 colonnes × 4 rangées qui remplissent l'écran. */
+function AccueilPortrait() {
+  const layout = versPortrait(disposition.use());
+  return (
+    <div className="grid h-full min-h-0 grow grid-cols-2 grid-rows-4 gap-5" data-testid="grille" data-orientation="portrait">
+      {layout.map((p) => {
+        const [w, h] = SPANS[p.taille];
+        return (
+          <div key={p.id} className="apparition min-h-0" style={{ gridColumn: `${p.col + 1} / span ${w}`, gridRow: `${p.row + 1} / span ${h}` }}>
+            <Widget kind={p.kind} taille={p.taille} />
+          </div>
+        );
+      })}
     </div>
   );
 }

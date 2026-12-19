@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Library, Minus, Plus, Radio } from "lucide-react";
 import { bridge, estSurAppareil, type MediaState } from "../lib/bridge";
-import { reglages } from "../lib/etat";
+import { reglages, scene } from "../lib/etat";
 import { useMedia, useParoles, usePosition } from "../lib/media";
 import { ligneCourante } from "../lib/lrc";
 import { ouvrir } from "../lib/apps";
@@ -123,6 +123,7 @@ export function NowPlaying() {
   const media = useMedia();
   const position = usePosition(media, 200);
   const info = estSurAppareil ? bridge.deviceInfo() : null;
+  const { portrait } = scene.use();
 
   if (!media)
     return (
@@ -139,6 +140,31 @@ export function NowPlaying() {
         )}
         <Boutons />
       </Panneau>
+    );
+
+  if (portrait)
+    return (
+      <div className="flex h-full flex-col gap-5" data-testid="now-playing">
+        <Panneau className="flex flex-none items-center gap-7 px-7 py-6">
+          <Pochette media={media} taille={220} rayon={28} />
+          <div className="flex min-w-0 grow flex-col gap-3">
+            <div className="flex w-full flex-col items-start">
+              <span className="w-full truncate text-[30px] font-bold leading-[36px]">{media.titre}</span>
+              <span className="texte-2 w-full truncate text-[22px] leading-[28px]">
+                {media.artiste}
+                {media.album ? ` · ${media.album}` : ""}
+              </span>
+            </div>
+            <BarreLecture media={media} position={position} />
+            <Commandes media={media} grand />
+          </div>
+        </Panneau>
+        <Paroles media={media} position={position} />
+        <div className="flex flex-none items-center justify-between">
+          <span className="texte-2 text-[18px]">Depuis {media.source}</span>
+          <Boutons />
+        </div>
+      </div>
     );
 
   return (

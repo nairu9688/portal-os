@@ -73,8 +73,8 @@ export function Prepa() {
           </Bouton>
         }
       />
-      <div className="flex min-h-0 grow gap-5">
-        <Panneau className="flex min-w-0 grow flex-col gap-3 px-6 py-5">
+      <div className="flex min-h-0 grow gap-5 portrait:flex-col">
+        <Panneau className="flex min-h-0 min-w-0 grow flex-col gap-3 px-6 py-5">
           <span className="texte-2 titre-widget">{edition ? (edition === "nouvelle" ? "Nouvelle épreuve" : "Modifier l'épreuve") : "À venir"}</span>
           {edition ? (
             <Formulaire initial={edition === "nouvelle" ? undefined : edition} onFini={() => setEdition(null)} />
@@ -105,7 +105,7 @@ export function Prepa() {
             </div>
           )}
         </Panneau>
-        <div className="flex w-[598px] flex-none flex-col gap-5">
+        <div className="flex w-[598px] flex-none flex-col gap-5 portrait:h-[540px] portrait:w-full">
           <div className="panneau h-[230px] flex-none !border-white/25 !bg-[#5B4FC9]/90 px-7 py-6">
             <Anki taille="moyen" />
           </div>

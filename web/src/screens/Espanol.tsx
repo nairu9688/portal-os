@@ -16,8 +16,8 @@ export function Espanol() {
   return (
     <div className="flex h-full flex-col gap-5">
       <EnTete titre="Español" sousTitre="JT, artículos y palabra del día" actions={<Exemple visible={!!data?.exemple} />} />
-      <div className="flex min-h-0 grow gap-5">
-        <div className="flex w-[420px] flex-none flex-col gap-5">
+      <div className="flex min-h-0 grow gap-5 portrait:flex-col">
+        <div className="flex w-[420px] flex-none flex-col gap-5 portrait:h-[330px] portrait:w-full portrait:flex-row portrait:[&>*]:flex-1">
           <TuileTve />
           <Panneau className="flex grow flex-col gap-3 p-6">
             <span className="texte-2 titre-widget">Palabra del día</span>
@@ -29,8 +29,8 @@ export function Espanol() {
             <span className="texte-3 mt-auto text-[17px]">Avant : {autres.map((a) => a.mot).join(" · ")}</span>
           </Panneau>
         </div>
-        <Panneau className="flex min-w-0 grow gap-6 px-8 py-6">
-          <div className="defile flex w-[300px] flex-none flex-col gap-2">
+        <Panneau className="flex min-h-0 min-w-0 grow gap-6 px-8 py-6 portrait:flex-col">
+          <div className="defile flex w-[300px] flex-none flex-col gap-2 portrait:max-h-[220px] portrait:w-full">
             <span className="texte-2 titre-widget mb-2">Artículos</span>
             {articles.map((a, i) => (
               <button key={i} onClick={() => setIndex(i)} className={cx("appui rounded-[20px] p-3 text-left text-[20px] font-semibold leading-[26px]", i === index && "bg-white/20")}>
