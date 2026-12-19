@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Library, Minus, Plus, Radio } from "lucide-react";
-import { bridge, estSurAppareil, type MediaState } from "../lib/bridge";
-import { reglages, scene } from "../lib/etat";
-import { useMedia, useParoles, usePosition } from "../lib/media";
+import { bridge, estSurAppareil, positionActuelle, type MediaState } from "../lib/bridge";
+import { scene } from "../lib/etat";
+import { oublierDecalage, reglerDecalage, useDecalage, useMedia, useParoles, usePosition } from "../lib/media";
 import { ligneCourante } from "../lib/lrc";
 import { ouvrir } from "../lib/apps";
 import { AIRPLAY, APPLE_MUSIC } from "../data/apps";
@@ -50,9 +50,24 @@ function BarreLecture({ media, position }: { media: MediaState; position: number
 
 function Paroles({ media, position }: { media: MediaState; position: number }) {
   const paroles = useParoles(media);
-  const { decalageParoles } = reglages.use();
+  const { valeur: decalageParoles, propre } = useDecalage(media);
   const conteneur = useRef<HTMLDivElement>(null);
   const index = paroles.etat === "synchro" ? ligneCourante(paroles.lignes, position, decalageParoles) : -1;
+  const [cale, setCale] = useState(false);
+  const appui = useRef<{ minuteur: number; long: boolean } | null>(null);
+
+  /** Appui long sur une ligne au moment où elle est chantée : cale tout le morceau sur elle. */
+  const debutAppui = (tempsMs: number) => {
+    const etat = { long: false, minuteur: 0 };
+    etat.minuteur = window.setTimeout(() => {
+      etat.long = true;
+      reglerDecalage(media, tempsMs - positionActuelle(media));
+      setCale(true);
+      window.setTimeout(() => setCale(false), 1800);
+    }, 450);
+    appui.current = etat;
+  };
+  const finAppui = () => appui.current && window.clearTimeout(appui.current.minuteur);
 
   useEffect(() => {
     const c = conteneur.current;
@@ -63,13 +78,18 @@ function Paroles({ media, position }: { media: MediaState; position: number }) {
   const decalage = (
     <div className="flex items-center gap-2">
       <span className="texte-2 text-[17px]">Décalage</span>
-      <BoutonRond label="Retarder les paroles" taille={48} onClick={() => reglages.set((r) => ({ ...r, decalageParoles: r.decalageParoles - 250 }))}>
+      {propre && (
+        <button className="texte-2 cible-etendue mr-1 text-[17px] underline-offset-4 hover:underline" onClick={() => oublierDecalage(media)} data-testid="decalage-general">
+          Réglage général
+        </button>
+      )}
+      <BoutonRond label="Retarder les paroles" taille={48} onClick={() => reglerDecalage(media, decalageParoles - 250)}>
         <Minus size={20} />
       </BoutonRond>
       <span className="w-[76px] text-center text-[18px] font-semibold tabular-nums" data-testid="decalage">
         {(decalageParoles / 1000).toLocaleString("fr-FR", { minimumFractionDigits: 2, signDisplay: "exceptZero" } as Intl.NumberFormatOptions)} s
       </span>
-      <BoutonRond label="Avancer les paroles" taille={48} onClick={() => reglages.set((r) => ({ ...r, decalageParoles: r.decalageParoles + 250 }))}>
+      <BoutonRond label="Avancer les paroles" taille={48} onClick={() => reglerDecalage(media, decalageParoles + 250)}>
         <Plus size={20} />
       </BoutonRond>
     </div>
@@ -93,7 +113,13 @@ function Paroles({ media, position }: { media: MediaState; position: number }) {
           <p
             key={i}
             data-ligne={i}
-            onClick={() => bridge.mediaCommand("seek", Math.max(0, l.tempsMs - decalageParoles))}
+            onPointerDown={() => debutAppui(l.tempsMs)}
+            onPointerUp={finAppui}
+            onPointerLeave={finAppui}
+            onClick={() => {
+              if (appui.current?.long) return;
+              bridge.mediaCommand("seek", Math.max(0, l.tempsMs - decalageParoles));
+            }}
             className={cx(
               "cursor-pointer py-3 text-[36px] font-bold leading-[44px] tracking-[-0.01em] transition-all duration-300",
               i === index ? "opacity-100" : "opacity-35",
@@ -109,7 +135,7 @@ function Paroles({ media, position }: { media: MediaState; position: number }) {
   return (
     <Panneau className="relative flex min-h-0 grow flex-col overflow-hidden px-8 pb-4 pt-6">
       <div className="flex flex-none items-center justify-between">
-        <span className="texte-2 titre-widget">Paroles</span>
+        <span className="texte-2 titre-widget">{cale ? "Paroles calées sur ce morceau" : "Paroles"}</span>
         {paroles.etat === "synchro" && decalage}
       </div>
       <div className="min-h-0 grow" style={{ maskImage: "linear-gradient(transparent, black 12%, black 80%, transparent)", WebkitMaskImage: "linear-gradient(transparent, black 12%, black 80%, transparent)" }}>

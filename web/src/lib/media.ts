@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { bridge, on, positionActuelle, type MediaState } from "./bridge";
-import { cacheParoles } from "./etat";
+import { cacheParoles, reglages } from "./etat";
 import { lireLrc, type LigneParoles } from "./lrc";
-import { memoire } from "./store";
+import { memoire, persisted } from "./store";
 
 /* ---------- Lecture en cours ---------- */
 
@@ -66,8 +66,47 @@ export async function chercherParoles(m: Pick<MediaState, "titre" | "artiste" | 
   const liste: { duration: number; syncedLyrics?: string; plainLyrics?: string; instrumental?: boolean }[] = await s.json();
   const proche = liste
     .filter((x) => !m.dureeMs || Math.abs(x.duration - m.dureeMs / 1000) <= 4)
-    .sort((a, b) => Number(!!b.syncedLyrics) - Number(!!a.syncedLyrics))[0];
+    // Paroles synchronisées d'abord, puis la version dont la durée colle le mieux au morceau.
+    .sort(
+      (a, b) =>
+        Number(!!b.syncedLyrics) - Number(!!a.syncedLyrics) ||
+        Math.abs(a.duration - m.dureeMs / 1000) - Math.abs(b.duration - m.dureeMs / 1000),
+    )[0];
   return versCache(proche ?? null);
+}
+
+/* ---------- Décalage des paroles, mémorisé par morceau ---------- */
+
+/** Décalage propre à chaque morceau (ms, positif = paroles plus tôt), qui remplace le réglage général. */
+export const decalagesParMorceau = persisted<Record<string, number>>("decalages-paroles", {});
+
+export function cleMorceau(m: Pick<MediaState, "artiste" | "titre">) {
+  return `${m.artiste}|${m.titre}`.toLowerCase();
+}
+
+/** Décalage à appliquer à ce morceau, et s'il lui est propre ou vient du réglage général. */
+export function useDecalage(m: MediaState | null): { valeur: number; propre: boolean } {
+  const general = reglages.use().decalageParoles;
+  const parMorceau = decalagesParMorceau.use();
+  if (!m) return { valeur: general, propre: false };
+  const v = parMorceau[cleMorceau(m)];
+  return v === undefined ? { valeur: general, propre: false } : { valeur: v, propre: true };
+}
+
+export function reglerDecalage(m: MediaState, ms: number) {
+  const valeur = Math.round(ms / 50) * 50;
+  decalagesParMorceau.set((d) => {
+    const cles = Object.keys(d);
+    const reste = cles.length >= 500 ? Object.fromEntries(cles.slice(-400).map((k) => [k, d[k]])) : d;
+    return { ...reste, [cleMorceau(m)]: valeur };
+  });
+}
+
+export function oublierDecalage(m: MediaState) {
+  decalagesParMorceau.set((d) => {
+    const { [cleMorceau(m)]: _, ...reste } = d;
+    return reste;
+  });
 }
 
 export function useParoles(m: MediaState | null): EtatParoles {

@@ -1,9 +1,8 @@
 import { Music2, Pause, Play, SkipBack, SkipForward, Tv } from "lucide-react";
 import type { WidgetProps } from "./types";
 import { bridge, type MediaState } from "../lib/bridge";
-import { useMedia, useParoles, usePosition } from "../lib/media";
+import { useDecalage, useMedia, useParoles, usePosition } from "../lib/media";
 import { ligneCourante } from "../lib/lrc";
-import { reglages } from "../lib/etat";
 import { minSec } from "../lib/temps";
 import { useBrief } from "../lib/sources";
 import { ouvrir } from "../lib/apps";
@@ -58,7 +57,7 @@ export function Progression({ media, position }: { media: MediaState; position: 
 
 function LigneEnCours({ media, position }: { media: MediaState; position: number }) {
   const paroles = useParoles(media);
-  const { decalageParoles } = reglages.use();
+  const { valeur: decalageParoles } = useDecalage(media);
   if (paroles.etat !== "synchro") return null;
   const i = ligneCourante(paroles.lignes, position, decalageParoles);
   const texte = i >= 0 ? paroles.lignes[i].texte : "";

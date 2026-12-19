@@ -119,6 +119,26 @@ await etape("paroles : le décalage se règle", async () => {
   await page.getByTestId("decalage").filter({ hasText: "+0,25" }).waitFor();
 });
 
+await etape("paroles : le décalage est propre au morceau, et revient au réglage général", async () => {
+  const d = await page.evaluate(() => JSON.parse(localStorage.getItem("portal:decalages-paroles") ?? "{}"));
+  assert.equal(Object.values(d)[0], 250);
+  await page.getByTestId("decalage-general").click();
+  await page.getByTestId("decalage").filter({ hasText: "0,00" }).waitFor();
+});
+
+await etape("paroles : un appui long sur une ligne cale le morceau", async () => {
+  const ligne = page.locator('[data-ligne="3"]');
+  await ligne.scrollIntoViewIfNeeded();
+  const b = await ligne.boundingBox();
+  await page.mouse.move(b.x + 40, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.getByText("Paroles calées sur ce morceau").waitFor();
+  const d = await page.evaluate(() => JSON.parse(localStorage.getItem("portal:decalages-paroles") ?? "{}"));
+  assert.equal(Object.keys(d).length, 1);
+});
+
 await etape("mode nuit : un toucher en sort", async () => {
   await page.goto(BASE + "?nuit=1");
   await page.getByTestId("nuit").click();
