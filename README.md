@@ -25,5 +25,19 @@ cd android && ./gradlew assembleDebug && cd ..   # construit aussi l'interface w
 ./tools/recette.sh --sans-build                  # installe, règle et teste sur le Portal
 ```
 
+### Signature des APK
+
+Tous les APK installés sur le Portal doivent être signés avec la **même clé**, sinon Android refuse la mise à jour.
+
+- **Où est la clé** : sur le Mac de Naïm, dans `~/.portal-os/portal-os.p12` (PKCS12, alias `portal-os`), avec son mot de passe dans `~/.portal-os/mdp.txt`. Elle n'est jamais commitée.
+- **Sur GitHub** : elle est copiée dans les secrets du dépôt (`SIGNATURE_KEYSTORE_B64` et `SIGNATURE_MDP`). C'est donc l'APK construit par GitHub Actions (artefact `portal-os-debug`) qu'on installe.
+- **Pour construire ailleurs avec la même clé** : ajouter à `android/local.properties` les lignes `signature.fichier=…` et `signature.mdp=…`.
+- **Récupérer et installer le dernier APK** depuis le Mac :
+
+```bash
+gh run download --repo nairu9688/portal-os --name portal-os-debug --dir ~/claude/portal-os-apk
+adb install -r ~/claude/portal-os-apk/app-debug.apk
+```
+
 Développer l'interface sans le Portal : `cd web && npm run dev`, puis ouvrir l'adresse affichée
 dans un navigateur à 1280 × 800 (une simulation remplace le natif).
