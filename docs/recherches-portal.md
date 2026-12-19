@@ -26,6 +26,8 @@ Sources lues : dépôts GitHub (clonés), docs Meta, blog androne.dev. Reddit n'
 
 ## Pièges connus
 
+- **Apple Music installé sur le Portal fait planter le Centre de contrôle de Meta** (`com.facebook.alohaapps.controlcenter`, app système persistante). Constaté le 19 décembre 2026 sur notre Portal 10" 2e génération. Sa session média contient un objet Apple (`com.apple.android.music.playback.player.MediaPlayer$PlaybackFormat`) que le Centre de contrôle ne sait pas lire. Il plante en boucle (`ClassNotFoundException` dans `PlayerView.onAttachedToWindow`), et Android finit par afficher l'écran « Portal Recovery » qui propose une réinitialisation d'usine. **Choisir Cancel**. Ne pas lire de musique avec l'app Apple Music sur le Portal : passer par AirPlay depuis l'iPhone.
+
 - **Ne pas toucher à « Taille d'affichage »** dans les Réglages du Portal : risque de boucle de démarrage. Si ADB est encore actif, `adb shell wm density reset` répare. Sinon, il faut une réinitialisation d'usine ([OpenPortal](https://github.com/andronedev/openportal)).
 - **Une réinitialisation d'usine** avec une connexion qui ne marche plus peut transformer le Portal en brique : on ne repasse plus l'écran de connexion. À éviter.
 - **Le vérificateur de paquets Meta** (`com.facebook.appverifier`) bloque les installations faites depuis l'appareil. Commandes : `pm disable-user --user 0 com.facebook.appverifier` et `settings put global package_verifier_enable 0`.
