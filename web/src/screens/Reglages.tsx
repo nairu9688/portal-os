@@ -3,6 +3,9 @@ import { ImagePlus, Pipette, Plus, Trash2 } from "lucide-react";
 import { bridge, estSurAppareil } from "../lib/bridge";
 import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, reglages, souvenirs, type Reglages as R } from "../lib/etat";
 import { invaliderRessource } from "../lib/ressource";
+import { useMaintenant } from "../lib/horloge";
+import { INFOS_HORLOGE, STYLES_HORLOGE, STYLES_RONDS, styleValide } from "../lib/horloges";
+import { Cadran } from "../ui/Cadran";
 import { uid } from "../lib/store";
 import type { IA } from "../lib/types";
 import { Bouton, BoutonRond, cx, EnTete, Interrupteur, Panneau, Segments } from "../ui/base";
@@ -274,10 +277,45 @@ function Apparence() {
   );
 }
 
+function ChoixHorloge() {
+  const r = reglages.use();
+  const maintenant = useMaintenant();
+  return (
+    <div className="flex flex-col gap-4 border-b border-white/10 py-4">
+      <span className="text-[21px] font-semibold">Style de l'horloge</span>
+      <div className="flex flex-wrap gap-3">
+        {STYLES_HORLOGE.map((s) => (
+          <button
+            key={s.id}
+            onClick={() => maj({ horloge: { ...r.horloge, style: s.id } })}
+            aria-pressed={styleValide(r.horloge.style) === s.id}
+            data-testid={`style-horloge-${s.id}`}
+            className={cx("appui flex h-[150px] w-[176px] flex-col items-center justify-between rounded-[22px] p-3", styleValide(r.horloge.style) === s.id ? "bg-white/25 ring-4 ring-white" : "creux")}
+          >
+            <span className="flex h-[96px] w-full items-center justify-center overflow-hidden text-center">
+              <Cadran date={maintenant} style={s.id} taille={STYLES_RONDS.includes(s.id) ? 92 : s.id === "flip" ? 36 : 54} />
+            </span>
+            <span className="text-[17px] font-medium">{s.nom}</span>
+          </button>
+        ))}
+      </div>
+      <Ligne titre="À côté de la salutation" texte="Ce qu'affiche le bas du widget horloge">
+        <Segments
+          options={INFOS_HORLOGE.map((i) => ({ valeur: i.id, libelle: i.nom }))}
+          valeur={r.horloge.infos}
+          onChange={(infos) => maj({ horloge: { ...r.horloge, infos } })}
+          taille="compact"
+        />
+      </Ligne>
+    </div>
+  );
+}
+
 function Accueil() {
   const r = reglages.use();
   return (
     <>
+      <ChoixHorloge />
       <Ligne titre="Disposition des widgets" texte="Ajoute, retire, déplace et redimensionne les widgets">
         <Bouton
           onClick={() => {

@@ -93,6 +93,11 @@ Hors périmètre, projet séparé : un **Home Assistant sur PC**, pour mettre le
 - **Phase 5** : routines, mode nuit, portrait.
 - **Phase 6** : assistant vocal multi-IA et mémoire.
 
+- **Phase 7, écran de veille** : photo en plein cadre (album partagé iCloud, photos copiées, dossier du Mac), heure et météo détaillée en surimpression, légende de la photo, lecture en cours avec file d'attente sur le côté quand de la musique joue (référence : `design/references/veille-kiosk-satellite.webp`). Plusieurs styles d'horloge (ceux du widget), luminosité qui suit l'heure.
+- **Phase 8, assistant vocal rapide** : mot de réveil sur l'appareil (openWakeWord ou microWakeWord, comme Kiosk Satellite, avec annulation d'écho). Pour Claude : pas d'intent Android documenté pour ouvrir directement le mode vocal ; pistes : ouvrir une conversation puis toucher « Mode vocal » via un service d'accessibilité, ou une voix temps réel par API (à arbitrer avec Naïm, service payant).
+- **Phase 9, télécommande** : piloter Portal OS depuis l'iPhone (page web servie par le Portal sur le réseau local, ou PWA), et gérer les réglages à distance, dans l'esprit d'openportal.cc.
+- **Plus tard, caméra** : présence (allumer l'écran quand quelqu'un arrive), visio, gestes.
+
 À chaque phase : construire, installer sur le Portal (`adb install -r`), faire une capture d'écran (`adb exec-out screencap -p > shot.png`) et la comparer aux maquettes.
 
 ## Règles de travail

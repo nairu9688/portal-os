@@ -1,6 +1,6 @@
-import { ArrowLeftRight, Pause, Play, Settings } from "lucide-react";
+import { ArrowLeftRight, Moon, Pause, Play, Settings } from "lucide-react";
 import { bridge } from "../lib/bridge";
-import { aller, navigation, reglages, scene } from "../lib/etat";
+import { activerNuit, aller, navigation, reglages, scene } from "../lib/etat";
 import { useMaintenant } from "../lib/horloge";
 import { useMedia } from "../lib/media";
 import { dateLongue } from "../lib/temps";
@@ -64,6 +64,9 @@ export function BarreBas() {
   const media = useMedia();
   return (
     <div className="flex flex-none items-center justify-center gap-4" data-testid="barre-bas">
+      <BoutonRond label="Mode nuit" taille={64} className="capsule" onClick={() => activerNuit(true)}>
+        <Moon size={26} strokeWidth={1.75} />
+      </BoutonRond>
       <BoutonCentre />
       <nav className="capsule flex items-center gap-1 p-1.5">
         {ONGLETS.map((o) => (

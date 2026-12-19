@@ -68,7 +68,8 @@ for (const [nom, q] of CAS) {
   const page = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   const erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
-  page.on("console", (m) => m.type() === "error" && erreurs.push(m.text()));
+  // Les refus des API extérieures (429 d'Open-Meteo quand on relance souvent) ne sont pas des bugs de l'interface.
+  page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && erreurs.push(m.text()));
   await page.goto(BASE + q);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${OUT}/${nom}.png` });

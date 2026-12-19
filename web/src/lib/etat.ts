@@ -1,4 +1,5 @@
 import { bridge } from "./bridge";
+import type { InfoHorloge, StyleHorloge } from "./horloges";
 import { layoutValide } from "./layout";
 import { memoire, persisted } from "./store";
 import type { Ecran, Epreuve, IA, Placement, Routine, Souvenir, Tache, Theme } from "./types";
@@ -15,6 +16,8 @@ export interface Reglages {
   /** Dernière couleur personnalisée choisie. */
   couleurPerso: string;
   prenom: string;
+  /** Widget horloge : style des chiffres et ligne d'infos à côté de la salutation. */
+  horloge: { style: StyleHorloge; infos: InfoHorloge };
   ville: { nom: string; lat: number; lon: number };
   /** Décalage des paroles, en ms (positif = paroles en avance). */
   decalageParoles: number;
@@ -50,6 +53,7 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   diaporamaMinutes: 10,
   couleurPerso: "#4A5D8C",
   prenom: "Naïm",
+  horloge: { style: "theme", infos: "date" },
   ville: { nom: "Versailles", lat: 48.8049, lon: 2.1204 },
   decalageParoles: 0,
   favoris: ["com.apple.android.music", "com.netflix.mediaclient", "io.github.jqssun.airplay"],
@@ -83,6 +87,7 @@ export const reglages = persisted<Reglages>("reglages", REGLAGES_PAR_DEFAUT, (s)
   ia: { ...REGLAGES_PAR_DEFAUT.ia, ...(s?.ia ?? {}) },
   sources: { ...REGLAGES_PAR_DEFAUT.sources, ...(s?.sources ?? {}) },
   nuit: { ...REGLAGES_PAR_DEFAUT.nuit, ...(s?.nuit ?? {}) },
+  horloge: { ...REGLAGES_PAR_DEFAUT.horloge, ...(s?.horloge ?? {}) },
 }));
 export const disposition = persisted<Placement[]>("disposition", LAYOUT_PAR_DEFAUT, (s) =>
   layoutValide(s) ? s : LAYOUT_PAR_DEFAUT,

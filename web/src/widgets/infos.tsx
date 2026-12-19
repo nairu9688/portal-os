@@ -8,47 +8,79 @@ import { familleMeteo, libelleMeteo, useMeteo, type FamilleMeteo } from "../lib/
 import { useAnki, useAgenda, useBrief } from "../lib/sources";
 import { envoyer, resumeDuJour } from "../lib/assistant";
 import { cx, Exemple, Segments } from "../ui/base";
+import { Cadran } from "../ui/Cadran";
+import { STYLES_RONDS, styleValide, type InfoHorloge } from "../lib/horloges";
 import type { IA } from "../lib/types";
 
 /* ---------------- Horloge ---------------- */
 
 export function Horloge({ taille }: WidgetProps) {
-  const maintenant = useMaintenant("seconde");
-  const { prenom } = reglages.use();
-  const anki = useAnki().data;
-  const meteo = useMeteo().data;
-  const resume = anki ? `${anki.dues} cartes · série ${anki.serie} j` : "";
+  const r = reglages.use();
+  const style = styleValide(r.horloge.style);
+  const infos = r.horloge.infos;
+  const analogique = STYLES_RONDS.includes(style);
+  const maintenant = useMaintenant(analogique ? "seconde" : "minute");
+  const info = useInfoHorloge(infos, maintenant);
 
   if (taille === "petit") {
     return (
       <div className="flex h-full flex-col justify-between">
         <span className="texte-2 titre-widget">{dateLongue(maintenant)}</span>
-        <span className="horloge text-[92px] leading-[92px]">{heure(maintenant)}</span>
-        <span className="text-[20px] font-medium leading-[26px]">{salutation(maintenant, prenom)}</span>
+        <Cadran date={maintenant} style={style} taille={analogique ? 150 : style === "flip" ? 62 : 92} className={analogique ? "self-center" : undefined} />
+        <span className="text-[20px] font-medium leading-[26px]">{salutation(maintenant, r.prenom)}</span>
       </div>
     );
   }
+
+  if (analogique) {
+    return (
+      <div className={cx("flex h-full gap-6", taille === "grand" ? "flex-col items-center justify-between" : "items-center")}>
+        <Cadran date={maintenant} style={style} taille={taille === "grand" ? 380 : 230} className="flex-none" />
+        <div className={cx("flex min-w-0 flex-col gap-2", taille === "grand" && "items-center text-center")}>
+          <span className="text-[30px] font-medium leading-[36px]">{salutation(maintenant, r.prenom)}</span>
+          <span className="text-[22px] font-semibold leading-[28px]">{dateLongue(maintenant)}</span>
+          {info && infos !== "date" && <span className="texte-2 text-[20px] leading-[26px]">{info}</span>}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col justify-between">
-      <span className={cx("horloge", taille === "grand" ? "text-[136px] leading-[136px]" : "text-[136px] leading-[124px]")} data-testid="horloge">
-        {heure(maintenant)}
-      </span>
+      <Cadran date={maintenant} style={style} taille={style === "flip" ? 104 : 136} />
       {taille === "grand" && (
         <div className="flex flex-col gap-2">
           <span className="text-[24px] font-semibold leading-[30px]">{dateLongue(maintenant)}</span>
-          {meteo && (
-            <span className="texte-2 text-[20px] leading-[26px]">
-              {meteo.temperature}° · {libelleMeteo(meteo.code)} · max {meteo.max}°
-            </span>
-          )}
+          <ProchainEvenement />
         </div>
       )}
       <div className="flex w-full items-end justify-between gap-4">
-        <span className="text-[30px] font-medium leading-[36px]">{salutation(maintenant, prenom)}</span>
-        <span className="texte-2 text-[20px] font-medium leading-[26px]">{resume}</span>
+        <span className="text-[30px] font-medium leading-[36px]">{salutation(maintenant, r.prenom)}</span>
+        {info && <span className="texte-2 min-w-0 truncate text-[20px] font-medium leading-[26px]" data-testid="info-horloge">{info}</span>}
       </div>
     </div>
   );
+}
+
+/** Texte de la ligne d'infos choisie dans les Réglages. */
+function useInfoHorloge(infos: InfoHorloge, maintenant: Date): string {
+  const anki = useAnki().data;
+  const meteo = useMeteo().data;
+  const { data: agenda } = useAgenda();
+  switch (infos) {
+    case "date":
+      return dateLongue(maintenant);
+    case "meteo":
+      return meteo ? `${meteo.temperature}° · ${libelleMeteo(meteo.code)}` : "";
+    case "prochain": {
+      const p = agenda?.evenements.find((e) => e.fin > maintenant);
+      return p ? `${heure2(p.debut)} · ${p.titre}` : "Rien de prévu";
+    }
+    case "prepa":
+      return anki ? `${anki.dues} cartes · série ${anki.serie} j` : "";
+    default:
+      return "";
+  }
 }
 
 /* ---------------- Météo ---------------- */

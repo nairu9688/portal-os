@@ -6,6 +6,8 @@ export default {
       fontFamily: {
         sans: ["Inter", "system-ui", "sans-serif"],
         rond: ['"M PLUS Rounded 1c"', "Inter", "sans-serif"],
+        "serif-ed": ['"Instrument Serif"', "Georgia", "serif"],
+        led: ["Doto", "Inter", "monospace"],
       },
       colors: {
         marine: "#1B2A5C",
