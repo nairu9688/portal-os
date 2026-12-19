@@ -1,11 +1,11 @@
-# Portal OS — launcher personnel pour Meta Portal Mini
+# Portal OS — launcher personnel pour Meta Portal
 
 Ce fichier est le brief du projet. Lis-le en entier avant de coder, puis regarde `design/screens/` (les maquettes validées) et `design/code/` (leur code React + Tailwind exporté de Subframe).
 
 ## Contexte
 
 - Utilisateur : Naïm, étudiant en prépa ECT et développeur web freelance. Interface en **français**.
-- Appareil : **Meta Portal Mini**, écran tactile **8 pouces, 1280 × 800**, Android (fork Meta), posé sur un bureau. Il peut être tourné en portrait.
+- Appareil : **Meta Portal 10" 2e génération** (nom de code `omni`, Android 10, API 29), écran tactile **1280 × 800** à 160 dpi (nativement 800 × 1280 en portrait), posé sur un bureau. Il pivote tout seul entre paysage et portrait. WebView `com.facebook.portal.webview`, Widevine L1, pas de services Google. Voir `docs/recherches-portal.md`.
 - L'ADB est débloqué (Meta a arrêté le support du produit). On installe des APK en sideload : `adb install -r app.apk`.
 - Il n'y a peut-être pas de Google Play Services : ne pas en dépendre. À vérifier sur l'appareil dès la phase 0.
 - Objectif : un **launcher maison** (app HOME par défaut) très soigné, qui regroupe agenda, tâches, actu, routines, assistant IA, musique et vidéo.
