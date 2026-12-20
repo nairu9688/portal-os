@@ -126,7 +126,7 @@ export function App() {
         ) : nav.modifier && nav.ecran === "accueil" && !scene.portrait ? (
           <Accueil />
         ) : (
-          <div className="relative flex h-full flex-col gap-5 px-8 py-5">
+          <div className="relative flex h-full flex-col gap-5 px-8 pb-3 pt-5">
             <BarreHaut />
             <main key={nav.ecran} className="apparition flex min-h-0 grow flex-col" data-ecran={nav.ecran}>
               {ECRANS[nav.ecran]()}

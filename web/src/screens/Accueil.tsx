@@ -80,7 +80,7 @@ function Pages({ portrait }: { portrait: boolean }) {
   const largeur = () => cadre.current?.clientWidth ?? GRILLE_L;
 
   return (
-    <div className="relative flex min-h-0 grow flex-col" data-testid="grille" data-page={page}>
+    <div className="relative -mt-2 flex min-h-0 grow flex-col portrait:mb-3" data-testid="grille" data-page={page}>
       <div
         ref={cadre}
         className={cx("relative min-h-0 grow touch-pan-y [overflow-x:clip] [overflow-clip-margin:24px]", portrait ? "" : "flex-none")}
@@ -141,7 +141,7 @@ function Pages({ portrait }: { portrait: boolean }) {
         </div>
       </div>
       {pages.length > 1 && (
-        <div className="absolute -bottom-[36px] portrait:-bottom-[32px] left-1/2 flex -translate-x-1/2" data-testid="points-pages">
+        <div className="absolute -bottom-[28px] portrait:-bottom-[38px] left-1/2 flex -translate-x-1/2" data-testid="points-pages">
           {pages.map((_, k) => (
             <button
               key={k}
