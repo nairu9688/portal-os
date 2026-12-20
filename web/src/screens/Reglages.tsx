@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ImagePlus, Pipette, Plus, Trash2 } from "lucide-react";
 import { bridge, estSurAppareil } from "../lib/bridge";
+import { appliquerMotReveil, reveil, type EtatReveil } from "../lib/assistantLive";
 import { parcourir, raccourcisMusique, retenirPlaylist, type ElementBibliotheque, type RaccourciMusique } from "../lib/musique";
 import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, pagesAccueil, reglages, souvenirs, type Reglages as R } from "../lib/etat";
 import { invaliderRessource } from "../lib/ressource";
@@ -559,6 +560,7 @@ function Assistant() {
   const r = reglages.use();
   const ias: IA[] = ["claude", "gemini", "muse"];
   const va = r.assistant;
+  const etatReveil = reveil.use();
   const raccourcis = raccourcisMusique.use();
   const [choixPour, setChoixPour] = useState<number | null>(null);
   const majRaccourci = (i: number, p: Partial<RaccourciMusique>) => raccourcisMusique.set((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)));
@@ -572,6 +574,16 @@ function Assistant() {
       </p>
       <Ligne titre="Nom" texte="Le nom auquel il répond, et plus tard le mot de réveil">
         <input className="champ max-w-[260px]" value={va.nom} onChange={(e) => majVa({ nom: e.target.value })} spellCheck={false} />
+      </Ligne>
+      <Ligne titre="Mot de réveil" texte={libelleReveil(etatReveil)}>
+        <Interrupteur
+          label="Mot de réveil"
+          actif={va.motReveil}
+          onChange={(motReveil) => {
+            majVa({ motReveil });
+            setTimeout(appliquerMotReveil, 0);
+          }}
+        />
       </Ligne>
       <Ligne titre="Voix">
         <Segments
@@ -607,6 +619,7 @@ function Assistant() {
         <div key={m.id} className="flex gap-3 border-b border-white/10 py-3">
           <input className="champ max-w-[220px]" value={m.playlist} placeholder="Playlist Apple Music" onChange={(e) => majRaccourci(i, { playlist: e.target.value, nom: e.target.value })} spellCheck={false} />
           <input className="champ" value={m.phrases.join(", ")} placeholder="Phrases : mets ma musique, …" onChange={(e) => majRaccourci(i, { phrases: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />
+          <input className="champ max-w-[300px]" value={m.lien ?? ""} placeholder="Lien de partage (music.apple.com/…)" onChange={(e) => majRaccourci(i, { lien: e.target.value.trim() || undefined })} spellCheck={false} />
           <Bouton variante={choixPour === i ? "plein" : "creux"} onClick={() => setChoixPour(choixPour === i ? null : i)}>
             Choisir
           </Bouton>
@@ -643,6 +656,20 @@ function Assistant() {
       </p>
     </>
   );
+}
+
+function libelleReveil(e: EtatReveil): string {
+  switch (e.etat) {
+    case "telechargement":
+      return `Dis « Gemini » pour l'appeler. Téléchargement du modèle français : ${e.progression ?? 0} %`;
+    case "ecoute":
+    case "detecte":
+      return "Dis « Gemini » pour l'appeler. À l'écoute, sur le Portal seulement : rien ne part sur Internet";
+    case "erreur":
+      return `Dis « Gemini » pour l'appeler. Indisponible : ${e.message ?? "erreur"}`;
+    default:
+      return "Dis « Gemini » pour l'appeler, sans toucher l'écran";
+  }
 }
 
 /** Parcourt la bibliothèque Apple Music (dossiers, playlists) pour choisir une playlist. */

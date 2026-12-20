@@ -253,6 +253,17 @@ class PortalBridge(private val activity: Activity) {
         return tryStart(intent)
     }
 
+    /* ---------------- Mot de réveil (Vosk, hors ligne) ---------------- */
+
+    @JavascriptInterface
+    fun reveilActiver(mots: String) = ReveilVocal.activer(activity, mots)
+
+    @JavascriptInterface
+    fun reveilDesactiver() = ReveilVocal.desactiver()
+
+    @JavascriptInterface
+    fun reveilEtat(): String = ReveilVocal.etatJson()
+
     /* ---------------- Bibliothèque de musique (Apple Music) ---------------- */
 
     /** Parcourt la bibliothèque ; la réponse arrive dans l'évènement « musique-liste » avec le même `demande`. */
@@ -261,6 +272,9 @@ class PortalBridge(private val activity: Activity) {
 
     @JavascriptInterface
     fun musiqueJouer(paquet: String, mediaId: String, aleatoire: Boolean) = BibliothequeMusique.jouer(activity, paquet, mediaId, aleatoire)
+
+    @JavascriptInterface
+    fun musiqueJouerLien(paquet: String, lien: String, aleatoire: Boolean) = BibliothequeMusique.jouerLien(activity, paquet, lien, aleatoire)
 
     @JavascriptInterface
     fun musiqueRechercher(paquet: String, recherche: String, type: String, aleatoire: Boolean) =

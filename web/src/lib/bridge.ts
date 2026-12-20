@@ -74,6 +74,10 @@ interface NativeRaw {
   musiqueParcourir?(paquet: string, parent: string, demande: string): void;
   musiqueJouer?(paquet: string, mediaId: string, aleatoire: boolean): void;
   musiqueRechercher?(paquet: string, recherche: string, type: string, aleatoire: boolean): void;
+  musiqueJouerLien?(paquet: string, lien: string, aleatoire: boolean): void;
+  reveilActiver?(mots: string): void;
+  reveilDesactiver?(): void;
+  reveilEtat?(): string;
   vpnDemarrer?(): void;
   vpnArreter?(): void;
   importStorage(json: string): boolean;
@@ -366,6 +370,13 @@ export const bridge = {
     return true;
   },
   musiqueJouer: (paquet: string, mediaId: string, aleatoire: boolean) => n.musiqueJouer?.(paquet, mediaId, aleatoire),
+  musiqueJouerLien: (paquet: string, lien: string, aleatoire: boolean): boolean => {
+    if (!n.musiqueJouerLien) return false;
+    n.musiqueJouerLien(paquet, lien, aleatoire);
+    return true;
+  },
+  reveilActiver: (mots: string[]) => n.reveilActiver?.(JSON.stringify(mots)),
+  reveilDesactiver: () => n.reveilDesactiver?.(),
   /** Demande au lecteur de l'app de chercher et jouer (playlist, artiste, album). */
   musiqueRechercher: (paquet: string, recherche: string, type: "playlist" | "artiste" | "album" | "", aleatoire: boolean): boolean => {
     if (!n.musiqueRechercher) return false;

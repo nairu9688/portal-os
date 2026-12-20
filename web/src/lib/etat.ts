@@ -47,6 +47,8 @@ export interface Reglages {
     semiDuplex: boolean;
     /** App de musique par défaut. */
     appMusique: string;
+    /** Mot de réveil « Gemini », écouté sur l'appareil (hors ligne). */
+    motReveil: boolean;
   };
   /** Sources de données (vides = données d'exemple). */
   sources: {
@@ -96,7 +98,7 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   },
   joindreMemoire: true,
   sources: { icalUrl: "", briefUrl: "", ankiConnect: "", planningPlus: "", planningPlusJeton: "", priseUrlOn: "", priseUrlOff: "", geminiCleGratuite: "", geminiCle: "" },
-  assistant: { nom: "Gemini", voix: "Aoede", modele: "gemini-4-live", semiDuplex: false, appMusique: "com.apple.android.music" },
+  assistant: { nom: "Gemini", voix: "Aoede", modele: "gemini-4-live", semiDuplex: false, appMusique: "com.apple.android.music", motReveil: true },
   luminosite: -1,
   nuit: { luminosite: 0.02, horlogeSeule: true },
   orientation: "auto",

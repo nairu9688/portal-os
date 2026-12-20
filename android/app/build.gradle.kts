@@ -73,6 +73,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Contrôle des apps de musique (aléatoire, lecture d'une playlist de la bibliothèque).
     implementation("androidx.media:media:1.7.0")
+    // Mot de réveil hors ligne (Vosk, Apache 2.0) ; le modèle français est téléchargé sur l'appareil.
+    implementation("com.alphacephei:vosk-android:0.3.47@aar")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
 }
 
 /*

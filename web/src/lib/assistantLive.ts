@@ -3,7 +3,7 @@ import { activerNuit, aller, epreuves, reglages, souvenirs } from "./etat";
 import { lireIcs } from "./ics";
 import { chargerMeteo, libelleMeteo } from "./meteo";
 import { ajouterDevoir, ajouterPostIt, arreterChrono, demarrerChrono, lirePlanningPlus, MATIERES_PP } from "./planningPlus";
-import { jouerPlaylist, jouerRecherche, raccourcisMusique, raccourciPour } from "./musique";
+import { jouerPlaylist, jouerRaccourci, jouerRecherche, raccourcisMusique, raccourciPour } from "./musique";
 import { adressesIcal, prochainesEpreuves } from "./sources";
 import { memoire } from "./store";
 import { sujets } from "./dailyBrief";
@@ -273,7 +273,9 @@ async function executer(nom: string, args: Record<string, unknown>): Promise<unk
     case "jouer_playlist": {
       const nom = String(args.nom ?? "");
       const raccourci = raccourciPour(nom);
-      const res = await jouerPlaylist(raccourci?.playlist ?? nom, typeof args.aleatoire === "boolean" ? args.aleatoire : (raccourci?.aleatoire ?? true));
+      const res = raccourci
+        ? await jouerRaccourci(typeof args.aleatoire === "boolean" ? { ...raccourci, aleatoire: args.aleatoire } : raccourci)
+        : await jouerPlaylist(nom, typeof args.aleatoire === "boolean" ? args.aleatoire : true);
       signaler(res.ok ? `▶ ${res.message}` : res.message);
       return res;
     }
@@ -281,7 +283,7 @@ async function executer(nom: string, args: Record<string, unknown>): Promise<unk
       const recherche = String(args.recherche ?? "");
       const raccourci = raccourciPour(recherche);
       if (raccourci) {
-        const res = await jouerPlaylist(raccourci.playlist, raccourci.aleatoire);
+        const res = await jouerRaccourci(raccourci);
         signaler(`▶ ${res.message}`);
         return res;
       }
@@ -511,3 +513,32 @@ export function ecrireAssistant(texte: string) {
 }
 
 export const NOMS_OUTILS = OUTILS.map((o) => o.name);
+
+/* ------------------------------------------------------------------ */
+/* Mot de réveil (Vosk, sur l'appareil)                                */
+/* ------------------------------------------------------------------ */
+
+export interface EtatReveil {
+  etat: "arrete" | "telechargement" | "ecoute" | "detecte" | "erreur";
+  progression?: number;
+  message?: string;
+}
+export const reveil = memoire<EtatReveil>({ etat: "arrete" });
+
+on("reveil", (charge) => {
+  const r = charge as EtatReveil;
+  reveil.set(r);
+  // Le mot a été entendu : on ouvre l'assistant (il reçoit aussi la suite de la phrase déjà dite).
+  if (r.etat === "detecte" && !assistant.get().ouvert) ouvrirAssistant();
+});
+
+/** Le modèle français connaît « gemini » ; un autre nom n'est écouté que s'il est dans son vocabulaire. */
+export function appliquerMotReveil() {
+  const { motReveil, nom } = reglages.get().assistant;
+  if (!motReveil) {
+    bridge.reveilDesactiver();
+    return;
+  }
+  const mots = Array.from(new Set(["gemini", nom.trim().toLowerCase()].filter(Boolean)));
+  bridge.reveilActiver(mots);
+}

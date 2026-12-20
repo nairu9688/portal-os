@@ -9,6 +9,7 @@ import { appliquerConfigImportee } from "./lib/importConfig";
 import { lecteurTve } from "./lib/rtve";
 import { AvisVpn, LecteurTve } from "./ui/LecteurTve";
 import { AssistantPleinEcran, SonnerieMinuteurs } from "./ui/AssistantPleinEcran";
+import { appliquerMotReveil } from "./lib/assistantLive";
 import { Tve } from "./screens/Tve";
 import { brancherAlbum, lancerVeille, luminositeSelonHeure, quitterVeille, veilleActive, veilleReglages } from "./lib/veille";
 import { CentreControle, IndicateurVolume } from "./ui/CentreControle";
@@ -88,6 +89,8 @@ export function App() {
     // Configuration envoyée depuis le Mac (adresses iCal, jeton…) : au démarrage et à chaque retour.
     appliquerConfigImportee();
     brancherAlbum();
+    // Mot de réveil « Gemini » (écoute sur l'appareil, hors ligne).
+    appliquerMotReveil();
     const surRetour = () => document.visibilityState === "visible" && appliquerConfigImportee();
     document.addEventListener("visibilitychange", surRetour);
     // Le natif peut demander un écran (routine, raccourci, test de recette).

@@ -123,6 +123,30 @@ object BibliothequeMusique {
         }
     }
 
+    /**
+     * Joue une playlist d'après son lien de partage (https://music.apple.com/…/playlist/…/pl.u-…) :
+     * on demande au lecteur de jouer ce lien ; s'il ne sait pas, on renvoie faux et l'app s'ouvre sur la playlist.
+     */
+    fun jouerLien(ctx: Context, paquet: String, lien: String, aleatoire: Boolean) {
+        connecter(ctx, paquet) { nav ->
+            if (nav == null) return@connecter
+            val ctrl = MediaControllerCompat(ctx.applicationContext, MediaSessionCompat.Token.fromToken(nav.sessionToken))
+            val t = ctrl.transportControls
+            val mode = if (aleatoire) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE
+            val avant = ctrl.metadata?.description?.title
+            runCatching { t.setShuffleMode(mode) }
+            Log.i(TAG, "Lecture du lien $lien")
+            t.playFromUri(android.net.Uri.parse(lien), null)
+            principal.postDelayed({
+                runCatching { t.setShuffleMode(mode) }
+                val apres = ctrl.metadata?.description?.title
+                val joue = ctrl.playbackState?.state == PlaybackStateCompat.STATE_PLAYING && apres != avant
+                Log.i(TAG, "Après le lien : $apres (état ${ctrl.playbackState?.state}, ${if (joue) "joué" else "pas joué"})")
+                EvenementsWeb.emettre("musique-lien", JSONObject().put("lien", lien).put("joue", joue).toString())
+            }, 3500)
+        }
+    }
+
     /** Joue un élément de la bibliothèque (playlist, album…), en aléatoire si demandé. */
     fun jouer(ctx: Context, paquet: String, mediaId: String, aleatoire: Boolean) {
         connecter(ctx, paquet) { nav ->

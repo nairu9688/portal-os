@@ -13,6 +13,8 @@ export interface RaccourciMusique {
   playlist: string;
   /** Ce que Naïm peut dire pour la lancer (l'assistant s'en sert). */
   phrases: string[];
+  /** Lien de partage Apple Music de la playlist (music.apple.com/…/pl.u-…) : c'est lui qui désigne TA playlist. */
+  lien?: string;
   aleatoire: boolean;
   couleur: string;
 }
@@ -106,6 +108,28 @@ export async function trouverPlaylist(nom: string, paquet = APPLE_MUSIC): Promis
  * Lance une playlist, en aléatoire par défaut. Apple Music cache sa bibliothèque aux autres apps
  * (racine vide) : on demande alors à son lecteur de chercher la playlist, comme le ferait un assistant vocal.
  */
+/** Lance la playlist d'un raccourci : par son lien si on l'a (la tienne), sinon par son nom. */
+export async function jouerRaccourci(r: RaccourciMusique, paquet = APPLE_MUSIC): Promise<{ ok: boolean; message: string }> {
+  if (r.lien) {
+    const ok = bridge.musiqueJouerLien(paquet, r.lien, r.aleatoire);
+    // Si le lecteur ne sait pas jouer le lien, Apple Music s'ouvre sur la playlist (un toucher sur Aléatoire suffit).
+    const verdict = await new Promise<boolean>((fin) => {
+      const stop = on("musique-lien", (c) => {
+        stop();
+        fin(Boolean((c as { joue?: boolean }).joue));
+      });
+      setTimeout(() => {
+        stop();
+        fin(false);
+      }, 6000);
+    });
+    if (ok && verdict) return { ok: true, message: `${r.nom}${r.aleatoire ? " en aléatoire" : ""}` };
+    bridge.openUrl(r.lien, paquet);
+    return { ok: true, message: `${r.nom} ouverte dans Apple Music` };
+  }
+  return jouerPlaylist(r.playlist, r.aleatoire, paquet);
+}
+
 export async function jouerPlaylist(nom: string, aleatoire = true, paquet = APPLE_MUSIC): Promise<{ ok: boolean; message: string }> {
   const connue = trouvees.get()[normaliser(nom)];
   if (connue) {

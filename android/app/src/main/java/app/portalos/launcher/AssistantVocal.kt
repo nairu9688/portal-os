@@ -155,6 +155,17 @@ object AssistantVocal {
         val m = runCatching { JSONObject(text) }.getOrNull() ?: return
         if (m.has("setupComplete")) {
             pret = true
+            // Le mot de réveil rend le micro, avec la suite de la phrase déjà dite : on l'envoie d'abord.
+            val dejaDit = ReveilVocal.remettreMicro()
+            if (dejaDit.isNotEmpty()) {
+                var i = 0
+                while (i < dejaDit.size) {
+                    val n = minOf(3200, dejaDit.size - i)
+                    val b64 = Base64.encodeToString(dejaDit, i, n, Base64.NO_WRAP)
+                    ws?.send("""{"realtimeInput":{"audio":{"data":"$b64","mimeType":"audio/pcm;rate=16000"}}}""")
+                    i += n
+                }
+            }
             ouvrirAudio()
             emettre("etat", JSONObject().put("phase", "ecoute").put("cle", if (indexCle == 0) "principale" else "secours"))
             return
@@ -313,5 +324,7 @@ object AssistantVocal {
         ws = null
         if (etait && !silencieux) emettre("fin")
         AssistantFlottant.phase("repos")
+        // Conversation terminée : le mot de réveil reprend l'écoute.
+        if (etait) ReveilVocal.reprendre()
     }
 }

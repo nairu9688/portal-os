@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Play, Shuffle, Square, Timer } from "lucide-react";
 import type { WidgetProps } from "./types";
-import { jouerPlaylist, raccourcisMusique } from "../lib/musique";
+import { jouerRaccourci, raccourcisMusique, type RaccourciMusique } from "../lib/musique";
 import { arreterChrono, demarrerChrono, MATIERES_PP, usePlanningPlus, usePlanningPlusActif } from "../lib/planningPlus";
 import { useMaintenant } from "../lib/horloge";
 import { cx } from "../ui/base";
@@ -13,10 +13,10 @@ export function Playlists({ taille, apercu }: WidgetProps) {
   const liste = raccourcisMusique.use();
   const [retour, setRetour] = useState<string | null>(null);
   const visibles = taille === "petit" ? liste.slice(0, 2) : liste.slice(0, 4);
-  const lancer = async (playlist: string, aleatoire: boolean) => {
+  const lancer = async (p: RaccourciMusique) => {
     if (apercu) return;
     setRetour("Lancement…");
-    const r = await jouerPlaylist(playlist, aleatoire);
+    const r = await jouerRaccourci(p);
     setRetour(r.ok ? null : r.message);
   };
   return (
@@ -31,7 +31,7 @@ export function Playlists({ taille, apercu }: WidgetProps) {
         {visibles.map((p) => (
           <button
             key={p.id}
-            onClick={() => lancer(p.playlist, p.aleatoire)}
+            onClick={() => lancer(p)}
             className="appui relative flex min-h-[56px] flex-col justify-end overflow-hidden rounded-[22px] p-4 text-left text-white"
             style={{ background: `linear-gradient(135deg, ${p.couleur}, ${p.couleur}99 60%, #00000055)` }}
           >
