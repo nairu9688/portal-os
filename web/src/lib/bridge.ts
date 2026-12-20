@@ -65,6 +65,9 @@ interface NativeRaw {
   takeImportConfig(): string | null;
   syncAlbum(lien: string): void;
   getAlbumPhotos(): string;
+  vpnEtat?(): string;
+  vpnDemarrer?(): void;
+  vpnArreter?(): void;
   importStorage(json: string): boolean;
   saveDownload(nom: string, contenu: string): boolean;
   setBrightness(value: number): void;
@@ -341,6 +344,9 @@ export const bridge = {
   /** Album iCloud de la veille : synchronisation (arrière-plan) et photos déjà sur le Portal. */
   synchroniserAlbum: (lien: string) => n.syncAlbum?.(lien),
   photosAlbum: <T>(): T[] => parse<T[]>(n.getAlbumPhotos?.() ?? "[]", []),
+  vpnEtat: <T>(defaut: T): T => parse<T>(n.vpnEtat?.() ?? "null", defaut) ?? defaut,
+  vpnDemarrer: () => n.vpnDemarrer?.(),
+  vpnArreter: () => n.vpnArreter?.(),
   /** Configuration déposée par le Mac via ADB (lue une seule fois). */
   configImportee: (): string | null => n.takeImportConfig?.() ?? null,
   /** Tous les réglages (JSON), pour la sauvegarde. */

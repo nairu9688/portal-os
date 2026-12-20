@@ -1,24 +1,38 @@
 import { bridge } from "./bridge";
-import { memoire } from "./store";
+import { memoire, persisted } from "./store";
 import { useRessource } from "./ressource";
 
 /**
  * RTVE sans l'app RTVE Play (qui exige les services Google) : les flux publics de RTVE,
- * lus directement dans Portal OS. Le direct et les Telediario complets sont en DASH non chiffré,
- * et RTVE autorise leur lecture depuis une page web (CORS ouvert).
+ * lus directement dans Portal OS. Les épisodes complets des journaux sont en DASH non chiffré,
+ * lisibles depuis la France, et RTVE autorise leur lecture depuis une page web (CORS ouvert).
+ * Le direct de La 1 est réservé à l'Espagne : il passe par le VPN espagnol.
  */
-export type ChaineTve = "la1" | "24h" | "telediario";
 
-export const DIRECTS: Record<"la1" | "24h", { nom: string; url: string }> = {
-  la1: { nom: "La 1", url: "https://ztnr.rtve.es/ztnr/1688877.mpd" },
-  // 24 Horas : la version HLS est lisible depuis la France ; La 1 en direct est réservée à l'Espagne (VPN).
-  "24h": { nom: "24 Horas", url: "https://ztnr.rtve.es/ztnr/1694255.m3u8" },
-};
+/** Journaux télévisés de RTVE dont les épisodes complets sont en ligne (identifiants de l'API RTVE). */
+export const CATALOGUE: { id: string; nom: string; description: string }[] = [
+  { id: "135931", nom: "Telediario Matinal", description: "Chaque matin, 7 h" },
+  { id: "45030", nom: "Telediario 1", description: "15 h, en semaine" },
+  { id: "135930", nom: "Telediario 2", description: "21 h, en semaine" },
+  { id: "135932", nom: "Telediario Fin de Semana", description: "Samedi et dimanche" },
+  { id: "1726", nom: "Telediario Internacional", description: "L'édition pour l'étranger" },
+  { id: "120150", nom: "Diario 24", description: "Canal 24 Horas, longue édition" },
+  { id: "1631", nom: "Informe Semanal", description: "Magazine du samedi" },
+  { id: "1689", nom: "Parlamento", description: "La semaine au Parlement" },
+  { id: "1029778", nom: "Los Desayunos", description: "Débat du matin" },
+];
 
-/** Programmes dont on cherche la dernière édition complète : Telediario 1 (15 h) et Telediario 2 (21 h). */
-const PROGRAMMES = ["45030", "135930"];
+/** Journaux affichés (tous par défaut, dans l'ordre du catalogue). */
+export const journauxChoisis = persisted<string[]>("rtve-journaux", CATALOGUE.map((c) => c.id));
 
-export interface Edition {
+export const DIRECTS = {
+  la1: { nom: "La 1", url: "https://ztnr.rtve.es/ztnr/1688877.mpd", vpn: true },
+  // 24 Horas : la version HLS est lisible depuis la France.
+  "24h": { nom: "24 Horas", url: "https://ztnr.rtve.es/ztnr/1694255.m3u8", vpn: false },
+} as const;
+export type Direct = keyof typeof DIRECTS;
+
+export interface Episode {
   id: string;
   titre: string;
   /** ms depuis 1970 */
@@ -47,10 +61,11 @@ export function dateRtve(s: string): number {
   return new Date(a, mo - 1, j, h, mi, se).getTime();
 }
 
-/** Garde les éditions complètes et les trie de la plus récente à la plus ancienne. */
-export function editionsCompletes(videos: VideoApi[]): Edition[] {
+/** Garde les épisodes complets et les trie du plus récent au plus ancien. */
+export function editionsCompletes(videos: VideoApi[]): Episode[] {
   return videos
-    .filter((v) => v.type?.name === "Completo")
+    // Les « complets » de moins de 10 minutes sont des résumés (« Telediario en 4' »).
+    .filter((v) => v.type?.name === "Completo" && (v.duration ?? 0) >= 10 * 60000)
     .map((v) => ({
       id: v.id,
       titre: v.title,
@@ -62,25 +77,34 @@ export function editionsCompletes(videos: VideoApi[]): Edition[] {
     .sort((a, b) => b.date - a.date);
 }
 
-/** Les derniers Telediario complets (TD1 et TD2 mélangés). */
-export function useTelediarios() {
-  return useRessource<Edition[]>(
-    "rtve:telediario",
-    async () => {
-      const listes = await Promise.all(
-        PROGRAMMES.map(async (p) => {
-          const rep = await bridge.http(`https://www.rtve.es/api/programas/${p}/videos.json?size=40`);
-          if (rep.status !== 200) return [];
-          return (JSON.parse(rep.body) as { page: { items: VideoApi[] } }).page.items;
-        }),
-      );
-      return editionsCompletes(listes.flat()).slice(0, 6);
-    },
-    15 * 60000,
-  );
+async function chargerEpisodes(programme: string): Promise<Episode[]> {
+  const rep = await bridge.http(`https://www.rtve.es/api/programas/${programme}/videos.json?size=60`);
+  if (rep.status !== 200) throw new Error("RTVE ne répond pas (" + rep.status + ")");
+  return editionsCompletes((JSON.parse(rep.body) as { page: { items: VideoApi[] } }).page.items).slice(0, 12);
 }
 
-/** Lecteur plein écran : null quand il est fermé. */
-export const lecteurTve = memoire<{ chaine: ChaineTve; edition?: string } | null>(null);
+/** Derniers épisodes complets d'un journal. */
+export function useEpisodes(programme: string | null) {
+  return useRessource<Episode[]>(programme ? `rtve:${programme}` : null, () => chargerEpisodes(programme!), 15 * 60000);
+}
 
-export const ouvrirTve = (chaine: ChaineTve = "telediario") => lecteurTve.set({ chaine });
+/** Ce que joue le lecteur plein écran ; null quand il est fermé. */
+export type Lecture = { type: "replay"; programme: string; episode: Episode } | { type: "direct"; chaine: Direct };
+export const lecteurTve = memoire<Lecture | null>(null);
+
+export const ouvrirDirect = (chaine: Direct) => lecteurTve.set({ type: "direct", chaine });
+export const ouvrirEpisode = (programme: string, episode: Episode) => lecteurTve.set({ type: "replay", programme, episode });
+
+/** Le plus récent des journaux choisis (pour la routine « JT espagnol » et la tuile TVE). */
+export async function dernierJournal(): Promise<{ programme: string; episode: Episode } | null> {
+  const ids = journauxChoisis.get();
+  const listes = await Promise.all(ids.map((p) => chargerEpisodes(p).then((e) => e.slice(0, 1).map((ep) => ({ programme: p, episode: ep }))).catch(() => [])));
+  return listes.flat().sort((a, b) => b.episode.date - a.episode.date)[0] ?? null;
+}
+
+export async function lancerDernierJournal() {
+  const d = await dernierJournal();
+  if (d) ouvrirEpisode(d.programme, d.episode);
+}
+
+export const nomJournal = (id: string) => CATALOGUE.find((c) => c.id === id)?.nom ?? "RTVE";

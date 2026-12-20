@@ -1,7 +1,7 @@
 import { Play } from "lucide-react";
 import { reglages } from "../lib/etat";
 import { ouvrir, useApps } from "../lib/apps";
-import { ouvrirTve } from "../lib/rtve";
+import { aller } from "../lib/etat";
 import { estSurAppareil } from "../lib/bridge";
 import { resoudre, WATCH, type AppConnue } from "../data/apps";
 import { cx, EnTete, Panneau } from "../ui/base";
@@ -9,7 +9,7 @@ import { cx, EnTete, Panneau } from "../ui/base";
 function lancer(app: AppConnue) {
   reglages.set((r) => ({ ...r, recentsWatch: [app.id, ...r.recentsWatch.filter((x) => x !== app.id)].slice(0, 4) }));
   // RTVE Play exige les services Google : on lit RTVE directement dans Portal OS.
-  if (app.id === "rtve") return ouvrirTve("la1");
+  if (app.id === "rtve") return aller("tve");
   ouvrir(app);
 }
 

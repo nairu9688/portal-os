@@ -5,8 +5,8 @@ import { useDecalage, useMedia, useParoles, usePosition } from "../lib/media";
 import { ligneCourante } from "../lib/lrc";
 import { minSec } from "../lib/temps";
 import { sujets, useEdition, useMotDuJour } from "../lib/dailyBrief";
-import { ouvrirTve } from "../lib/rtve";
 import { BoutonRond, cx } from "../ui/base";
+import { aller } from "../lib/etat";
 
 export function Pochette({ media, taille, rayon = 18 }: { media: MediaState | null; taille: number; rayon?: number }) {
   return media?.pochette ? (
@@ -141,12 +141,12 @@ export function TuileTve({ apercu, compacte }: { apercu?: boolean; compacte?: bo
       disabled={apercu}
       onClick={(e) => {
         e.stopPropagation();
-        ouvrirTve("telediario");
+        aller("tve");
       }}
       className={cx("appui flex flex-none flex-col justify-between rounded-[24px] bg-[#C8102E] p-5 text-left text-white", compacte ? "h-full w-[250px]" : "h-[170px] w-full")}
     >
       <span className="flex items-center gap-2 text-[18px] font-semibold">
-        <Tv size={20} strokeWidth={1.75} /> TVE · en directo
+        <Tv size={20} strokeWidth={1.75} /> TVE · journaux
       </span>
       <span className="text-[30px] font-semibold leading-[34px]">Telediario</span>
     </button>

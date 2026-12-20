@@ -37,6 +37,7 @@ export type Ecran =
   | "agenda"
   | "brief"
   | "espanol"
+  | "tve"
   | "prepa"
   | "routines"
   | "reglages";

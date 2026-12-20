@@ -7,7 +7,8 @@ import { BarreBas, BarreHaut } from "./ui/Chrome";
 import { Fond, useFondEffectif } from "./ui/Fond";
 import { appliquerConfigImportee } from "./lib/importConfig";
 import { lecteurTve } from "./lib/rtve";
-import { LecteurTve } from "./ui/LecteurTve";
+import { AvisVpn, LecteurTve } from "./ui/LecteurTve";
+import { Tve } from "./screens/Tve";
 import { brancherAlbum, lancerVeille, luminositeSelonHeure, quitterVeille, veilleActive, veilleReglages } from "./lib/veille";
 import { CentreControle, IndicateurVolume } from "./ui/CentreControle";
 import { Veille, useVeilleDepuisAdresse } from "./screens/Veille";
@@ -33,6 +34,7 @@ const ECRANS: Record<Ecran, () => ReactNode> = {
   agenda: () => <Agenda />,
   brief: () => <Brief />,
   espanol: () => <Espanol />,
+  tve: () => <Tve />,
   prepa: () => <Prepa />,
   routines: () => <Routines />,
   reglages: () => <Reglages />,
@@ -148,6 +150,7 @@ export function App() {
           </div>
         </div>
       )}
+      <AvisVpn />
       {tve && (
         <div className="fixed inset-0 z-50 bg-black">
           <div className="absolute left-1/2 top-1/2 overflow-hidden" style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}>

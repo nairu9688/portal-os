@@ -1,4 +1,4 @@
-import { ouvrirTve } from "./rtve";
+import { lancerDernierJournal } from "./rtve";
 import { bridge, estSurAppareil, on } from "./bridge";
 import { activerNuit, aller, reglages, routines } from "./etat";
 import { jourIso } from "./temps";
@@ -18,7 +18,7 @@ export async function executer(action: ActionRoutine): Promise<boolean> {
   switch (action.type) {
     case "jt-espagnol":
       activerNuit(false);
-      ouvrirTve("telediario");
+      void lancerDernierJournal();
       return true;
     case "podcast":
     case "ouvrir-app":

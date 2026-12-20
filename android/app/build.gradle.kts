@@ -50,6 +50,11 @@ android {
         }
     }
 
+    // Contrat de l'API d'OpenVPN for Android (VPN espagnol pour RTVE).
+    buildFeatures {
+        aidl = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
