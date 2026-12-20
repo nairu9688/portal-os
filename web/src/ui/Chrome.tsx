@@ -1,6 +1,6 @@
-import { ArrowLeftRight, Moon, Pause, Play, Settings, Sparkles } from "lucide-react";
+import { ArrowLeftRight, Moon, Pause, Play, Settings } from "lucide-react";
 import { minuteurs as minuteursEnCours, ouvrirAssistant } from "../lib/assistantLive";
-import { MinuteursActifs, minuteursFinis } from "./AssistantPleinEcran";
+import { EtoileMini, MinuteursActifs, minuteursFinis } from "./AssistantPleinEcran";
 import { bridge } from "../lib/bridge";
 import { activerNuit, aller, navigation, reglages, scene } from "../lib/etat";
 import { useMaintenant } from "../lib/horloge";
@@ -45,7 +45,7 @@ export function BarreHaut() {
           onClick={ouvrirAssistant}
           className="capsule appui flex h-[52px] min-w-[52px] items-center justify-center gap-2 px-5 text-[17px] font-semibold portrait:px-0"
         >
-          <Sparkles size={20} strokeWidth={1.75} />
+          <EtoileMini />
           <span className="portrait:hidden">{assistantNom}</span>
         </button>
         <button

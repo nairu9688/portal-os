@@ -286,3 +286,12 @@ select {
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* Étoile de l'assistant (logo Gemini animé) */
+@keyframes etoile-tourne { to { transform: rotate(360deg); } }
+@keyframes etoile-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@keyframes etoile-halo { 0%, 100% { opacity: 0.45; transform: scale(1); } 50% { opacity: 0.85; transform: scale(1.25); } }
+.etoile-connexion { animation: etoile-tourne 2.4s linear infinite; }
+.etoile-parle { animation: etoile-pulse 1.1s ease-in-out infinite; }
+.etoile-degrade-tourne { animation: etoile-tourne 6s linear infinite; transform-origin: 50% 50%; transform-box: fill-box; }
+.etoile-halo { animation: etoile-halo 2.2s ease-in-out infinite; }

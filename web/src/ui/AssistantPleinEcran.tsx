@@ -14,22 +14,52 @@ const LIBELLE: Record<Phase, string> = {
   "fin-proche": "La session va se terminer",
 };
 
-/** Sphère animée : elle respire avec la voix de Naïm et change de couleur selon la phase. */
-function Sphere({ phase, niveau }: { phase: Phase; niveau: number }) {
-  const echelle = phase === "ecoute" ? 1 + Math.min(0.35, niveau * 4) : phase === "parle" ? 1.08 : 0.92;
-  const couleurs =
-    phase === "parle"
-      ? "from-[#8B5CF6] via-[#6366F1] to-[#EC4899]"
-      : phase === "ecoute"
-        ? "from-[#3B82F6] via-[#06B6D4] to-[#8B5CF6]"
-        : "from-white/40 via-white/20 to-white/10";
+const CHEMIN_ETOILE = "M50 0 C53 27 73 47 100 50 C73 53 53 73 50 100 C47 73 27 53 0 50 C27 47 47 27 50 0 Z";
+
+/** Petite étoile de Gemini (bouton de la barre du haut). */
+export function EtoileMini({ taille = 22 }: { taille?: number }) {
   return (
-    <div className="relative flex h-[120px] w-[120px] flex-none items-center justify-center" aria-hidden>
-      <div className={cx("absolute inset-0 rounded-full bg-gradient-to-br opacity-60 blur-2xl transition-all duration-150", couleurs)} style={{ transform: `scale(${echelle * 1.15})` }} />
+    <svg viewBox="0 0 100 100" width={taille} height={taille} aria-hidden>
+      <defs>
+        <linearGradient id="degrade-gemini-mini" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#4285F4" />
+          <stop offset="45%" stopColor="#9B72CB" />
+          <stop offset="100%" stopColor="#D96570" />
+        </linearGradient>
+      </defs>
+      <path d={CHEMIN_ETOILE} fill="url(#degrade-gemini-mini)" />
+    </svg>
+  );
+}
+
+/** Étoile à quatre branches de Gemini, animée : elle tourne à la connexion, respire avec la voix de Naïm, pulse quand elle répond. */
+function Etoile({ phase, niveau }: { phase: Phase; niveau: number }) {
+  const echelle = phase === "ecoute" ? 1 + Math.min(0.3, niveau * 4) : phase === "repos" ? 0.9 : 1;
+  // Branches concaves : la forme de l'étoile de Gemini.
+  const chemin = CHEMIN_ETOILE;
+  return (
+    <div className="relative flex h-[120px] w-[120px] flex-none items-center justify-center" aria-hidden data-testid="etoile-assistant">
       <div
-        className={cx("relative h-[96px] w-[96px] rounded-full bg-gradient-to-br shadow-2xl transition-transform duration-150", couleurs, phase === "parle" && "animate-pulse", phase === "connexion" && "animate-spin")}
-        style={{ transform: `scale(${echelle})` }}
+        className={cx("absolute inset-2 rounded-full bg-gradient-to-br from-[#4285F4] via-[#9B72CB] to-[#D96570] blur-2xl", phase === "parle" || phase === "ecoute" ? "etoile-halo" : "opacity-30")}
       />
+      <div className="relative h-[96px] w-[96px] transition-transform duration-150" style={{ transform: `scale(${echelle})` }}>
+        <svg viewBox="0 0 100 100" className={cx("h-full w-full drop-shadow-[0_6px_18px_rgba(66,133,244,0.45)]", phase === "connexion" && "etoile-connexion", phase === "parle" && "etoile-parle")}>
+          <defs>
+            <linearGradient id="degrade-gemini" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#4285F4" />
+              <stop offset="45%" stopColor="#9B72CB" />
+              <stop offset="100%" stopColor="#D96570" />
+            </linearGradient>
+            <clipPath id="forme-gemini">
+              <path d={chemin} />
+            </clipPath>
+          </defs>
+          <g clipPath="url(#forme-gemini)">
+            {/* Le dégradé tourne à l'intérieur de l'étoile quand elle parle ou écoute. */}
+            <rect x="-25" y="-25" width="150" height="150" fill="url(#degrade-gemini)" className={phase === "parle" || phase === "ecoute" ? "etoile-degrade-tourne" : ""} />
+          </g>
+        </svg>
+      </div>
     </div>
   );
 }
@@ -113,7 +143,7 @@ export function AssistantPleinEcran() {
   return (
     <div className="absolute inset-0 z-40 flex flex-col gap-6 bg-black/60 p-10 text-white backdrop-blur-2xl" data-testid="assistant-vocal">
       <div className="flex items-center gap-6">
-        <Sphere phase={a.phase} niveau={a.niveau} />
+        <Etoile phase={a.phase} niveau={a.niveau} />
         <div className="flex min-w-0 grow flex-col">
           <span className="text-[34px] font-semibold leading-[40px]">{nom}</span>
           <span className="text-[20px] text-white/70" role="status">
