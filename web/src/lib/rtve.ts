@@ -11,15 +11,15 @@ import { useRessource } from "./ressource";
 
 /** Journaux télévisés de RTVE dont les épisodes complets sont en ligne (identifiants de l'API RTVE). */
 export const CATALOGUE: { id: string; nom: string; description: string }[] = [
-  { id: "135931", nom: "Telediario Matinal", description: "Chaque matin, 7 h" },
-  { id: "45030", nom: "Telediario 1", description: "15 h, en semaine" },
-  { id: "135930", nom: "Telediario 2", description: "21 h, en semaine" },
-  { id: "135932", nom: "Telediario Fin de Semana", description: "Samedi et dimanche" },
-  { id: "1726", nom: "Telediario Internacional", description: "L'édition pour l'étranger" },
-  { id: "120150", nom: "Diario 24", description: "Canal 24 Horas, longue édition" },
-  { id: "1631", nom: "Informe Semanal", description: "Magazine du samedi" },
-  { id: "1689", nom: "Parlamento", description: "La semaine au Parlement" },
-  { id: "1029778", nom: "Los Desayunos", description: "Débat du matin" },
+  { id: "135931", nom: "Telediario Matinal", description: "Chaque matin, 7 h · environ 30 min" },
+  { id: "45030", nom: "Telediario 1", description: "15 h, en semaine · environ 35 min" },
+  { id: "135930", nom: "Telediario 2", description: "21 h, en semaine · environ 45 min" },
+  { id: "135932", nom: "Telediario Fin de Semana", description: "Samedi et dimanche · environ 45 min" },
+  { id: "1726", nom: "Telediario Internacional", description: "L'édition pour l'étranger · environ 30 min" },
+  { id: "120150", nom: "Diario 24", description: "Canal 24 Horas · environ 3 h" },
+  { id: "1631", nom: "Informe Semanal", description: "Magazine du samedi · environ 30 min" },
+  { id: "1689", nom: "Parlamento", description: "La semaine au Parlement · environ 30 min" },
+  { id: "1029778", nom: "Los Desayunos", description: "Débat du matin · environ 1 h" },
 ];
 
 /** Journaux affichés (tous par défaut, dans l'ordre du catalogue). */
