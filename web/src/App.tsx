@@ -6,6 +6,8 @@ import type { Ecran } from "./lib/types";
 import { BarreBas, BarreHaut } from "./ui/Chrome";
 import { Fond, useFondEffectif } from "./ui/Fond";
 import { appliquerConfigImportee } from "./lib/importConfig";
+import { lecteurTve } from "./lib/rtve";
+import { LecteurTve } from "./ui/LecteurTve";
 import { brancherAlbum, lancerVeille, luminositeSelonHeure, quitterVeille, veilleActive, veilleReglages } from "./lib/veille";
 import { CentreControle, IndicateurVolume } from "./ui/CentreControle";
 import { Veille, useVeilleDepuisAdresse } from "./screens/Veille";
@@ -71,6 +73,7 @@ export function App() {
   const photos = photosFond.use();
   const veilleApercu = useVeilleDepuisAdresse();
   const veilleEnCours = veilleActive.use();
+  const tve = lecteurTve.use();
   useVeilleAutomatique();
   // Cadre photo en portrait : les photos importées défilent, quel que soit le fond choisi.
   const fondDemande = scene.portrait && r.portrait === "cadre" && photos.length > 0 ? "photos" : r.fond;
@@ -145,6 +148,13 @@ export function App() {
           </div>
         </div>
       )}
+      {tve && (
+        <div className="fixed inset-0 z-50 bg-black">
+          <div className="absolute left-1/2 top-1/2 overflow-hidden" style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}>
+            <LecteurTve />
+          </div>
+        </div>
+      )}
       {veilleEnCours && !veilleApercu && (
         <div className="absolute left-1/2 top-1/2 overflow-hidden" style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}>
           <Veille onQuitter={quitterVeille} />
@@ -175,7 +185,7 @@ function useVeilleAutomatique() {
     const t = setInterval(() => {
       const v = veilleReglages.get();
       const n = navigation.get();
-      if (veilleActive.get() || v.delai <= 0 || n.nuit || n.modifier) return;
+      if (veilleActive.get() || lecteurTve.get() || v.delai <= 0 || n.nuit || n.modifier) return;
       if (document.visibilityState !== "visible") return;
       if (Date.now() - dernier > v.delai * 60_000) lancerVeille();
     }, 10_000);

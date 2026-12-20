@@ -1,9 +1,8 @@
+import { ouvrirTve } from "./rtve";
 import { bridge, estSurAppareil, on } from "./bridge";
 import { activerNuit, aller, reglages, routines } from "./etat";
-import { ouvrir } from "./apps";
 import { jourIso } from "./temps";
 import type { ActionRoutine, Routine } from "./types";
-import { WATCH } from "../data/apps";
 
 export const LIBELLES_ACTIONS: Record<ActionRoutine["type"], string> = {
   "jt-espagnol": "Ouvrir le JT espagnol",
@@ -18,7 +17,9 @@ export const LIBELLES_ACTIONS: Record<ActionRoutine["type"], string> = {
 export async function executer(action: ActionRoutine): Promise<boolean> {
   switch (action.type) {
     case "jt-espagnol":
-      return ouvrir(WATCH.find((w) => w.id === "rtve")!);
+      activerNuit(false);
+      ouvrirTve("telediario");
+      return true;
     case "podcast":
     case "ouvrir-app":
       return /^https?:/.test(action.cible) ? bridge.openUrl(action.cible) : bridge.launchApp(action.cible);

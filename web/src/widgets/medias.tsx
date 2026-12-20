@@ -4,9 +4,8 @@ import { bridge, type MediaState } from "../lib/bridge";
 import { useDecalage, useMedia, useParoles, usePosition } from "../lib/media";
 import { ligneCourante } from "../lib/lrc";
 import { minSec } from "../lib/temps";
-import { ouvrir } from "../lib/apps";
 import { sujets, useEdition, useMotDuJour } from "../lib/dailyBrief";
-import { WATCH } from "../data/apps";
+import { ouvrirTve } from "../lib/rtve";
 import { BoutonRond, cx } from "../ui/base";
 
 export function Pochette({ media, taille, rayon = 18 }: { media: MediaState | null; taille: number; rayon?: number }) {
@@ -142,7 +141,7 @@ export function TuileTve({ apercu, compacte }: { apercu?: boolean; compacte?: bo
       disabled={apercu}
       onClick={(e) => {
         e.stopPropagation();
-        ouvrir(WATCH.find((w) => w.id === "rtve")!);
+        ouvrirTve("telediario");
       }}
       className={cx("appui flex flex-none flex-col justify-between rounded-[24px] bg-[#C8102E] p-5 text-left text-white", compacte ? "h-full w-[250px]" : "h-[170px] w-full")}
     >
