@@ -28,7 +28,8 @@ const tailleParDefaut = (k: WidgetKind): Taille => (REGISTRE[k].tailles.includes
 /** Page 1 = la disposition choisie ; ensuite, tous les autres widgets, rangés automatiquement. */
 function usePages(): Placement[][] {
   const layout = disposition.use();
-  return useMemo(() => [layout, ...pagesSuivantes(layout, WIDGETS.map((w) => w.kind), tailleParDefaut)], [layout]);
+  // Anki n'est pas ajouté d'office (il reste dans la bibliothèque pour la page 1).
+  return useMemo(() => [layout, ...pagesSuivantes(layout, WIDGETS.map((w) => w.kind).filter((k) => k !== "anki"), tailleParDefaut)], [layout]);
 }
 
 export const pageAccueil = memoire(0);

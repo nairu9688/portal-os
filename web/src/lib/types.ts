@@ -15,7 +15,8 @@ export type WidgetKind =
   | "espanol"
   | "routines"
   | "prise"
-  | "pomodoro";
+  | "pomodoro"
+  | "postits";
 
 /** Un widget posé sur l'accueil. col 0–3, row 0–1. */
 export interface Placement {

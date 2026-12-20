@@ -14,6 +14,7 @@ import { Cadran } from "../ui/Cadran";
 import { cx } from "../ui/base";
 import { IconeMeteo } from "../widgets/infos";
 import { Pochette } from "../widgets/medias";
+import { PostIt, usePostIts } from "../widgets/postits";
 
 const ombre: CSSProperties = { textShadow: "0 2px 12px rgba(0,0,0,0.45)" };
 
@@ -299,6 +300,20 @@ function BarreMusique({ media }: { media: MediaState }) {
   );
 }
 
+/** Post-it de Planning Plus sur la veille (réglage « Post-it sur la veille »). */
+function PostItsVeille({ max = 3, nuit, className }: { max?: number; nuit?: boolean; className?: string }) {
+  const { postIts } = veilleReglages.use();
+  const notes = usePostIts();
+  if (!postIts || !notes.length) return null;
+  return (
+    <div className={cx("flex flex-col gap-3", className)} style={nuit ? { opacity: 0.4, filter: "saturate(0.5)" } : undefined} data-testid="postits-veille">
+      {notes.slice(0, max).map((n, k) => (
+        <PostIt key={n.id} note={n} k={k} compact />
+      ))}
+    </div>
+  );
+}
+
 /** Lecture en cours avec la file d'attente, façon panneau latéral. */
 function PanneauMusique({ media, className }: { media: MediaState; className?: string }) {
   const position = usePosition(media, 500);
@@ -376,8 +391,9 @@ function Galerie({ sansMusique }: { sansMusique?: boolean }) {
           <Cadran date={maintenant} style={style} taille={style === "flip" ? 72 : 104} />
           <div className="mt-2 text-[22px] font-semibold">{dateLongue(maintenant)}</div>
         </div>
-        <div className="absolute right-10 top-8">
+        <div className="absolute right-10 top-8 flex flex-col items-end gap-6">
           <MeteoDetaillee />
+          {!avecMusique && <PostItsVeille max={2} className="w-[240px]" />}
         </div>
         <div className="absolute bottom-8 left-10">
           <Legende photo={photos[i]} />
@@ -540,6 +556,7 @@ function GrandeHorloge() {
           )}
         </div>
         <ProchainRdv className="text-[22px]" />
+        <PostItsVeille max={3} className="mt-2 w-[760px] !flex-row [&>*]:flex-1" />
       </div>
     </div>
   );
@@ -656,6 +673,7 @@ function Magazine({ sombre, sansPhoto }: { sombre?: boolean; sansPhoto?: boolean
           <span style={{ color: c.doux }}>
             <ProchainRdv className="!opacity-100" />
           </span>
+          <PostItsVeille max={2} className="mt-2 !flex-row [&>*]:flex-1" />
         </div>
       </div>
     </div>
@@ -769,6 +787,7 @@ function Tableau({ sansPhoto }: { sansPhoto?: boolean }) {
         ) : (
           <span className="texte-2 text-[20px]">Rien de prévu</span>
         )}
+        <PostItsVeille max={2} className="mt-auto" />
       </div>
       {portrait && m && !sansPhoto && (
         <div className="col-span-2 flex items-center justify-between rounded-[26px] bg-white/[0.07] px-7">
@@ -906,6 +925,7 @@ function Nuit() {
             Rien de prévu
           </span>
         )}
+        <PostItsVeille max={3} nuit className="mt-auto pt-6" />
       </div>
     </div>
   );

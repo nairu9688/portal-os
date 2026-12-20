@@ -85,9 +85,25 @@ export function Musique({ taille }: WidgetProps) {
   );
   if (taille === "petit")
     return (
-      <div className="flex h-full flex-col justify-between">
-        <Pochette media={media} taille={88} />
+      <div className="flex h-full flex-col justify-between gap-2">
+        <div className="flex items-start justify-between">
+          <Pochette media={media} taille={88} />
+          <BoutonRond label={media.enLecture ? "Pause" : "Lecture"} taille={64} plein onClick={() => bridge.mediaCommand("toggle")}>
+            {media.enLecture ? <Pause size={28} fill="currentColor" /> : <Play size={28} fill="currentColor" />}
+          </BoutonRond>
+        </div>
         {titre}
+        <div className="flex items-center gap-2">
+          <BoutonRond label="Précédent" taille={56} className="!border-0 !bg-transparent !shadow-none" onClick={() => bridge.mediaCommand("previous")}>
+            <SkipBack size={22} fill="currentColor" />
+          </BoutonRond>
+          <div className="h-[5px] grow overflow-hidden rounded-full bg-white/20">
+            <div className="h-full bg-white" style={{ width: `${(position / Math.max(1, media.dureeMs)) * 100}%` }} />
+          </div>
+          <BoutonRond label="Suivant" taille={56} className="!border-0 !bg-transparent !shadow-none" onClick={() => bridge.mediaCommand("next")}>
+            <SkipForward size={22} fill="currentColor" />
+          </BoutonRond>
+        </div>
       </div>
     );
   if (taille === "moyen")

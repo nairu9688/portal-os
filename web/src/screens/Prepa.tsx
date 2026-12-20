@@ -8,6 +8,8 @@ import { uid } from "../lib/store";
 import type { Epreuve, TypeEpreuve } from "../lib/types";
 import { Anki, nomEpreuve, Pomodoro } from "../widgets/prepa";
 import { Bouton, BoutonRond, cx, EnTete, Panneau, Segments } from "../ui/base";
+import { usePlanningPlusActif } from "../lib/planningPlus";
+import { PrepaPP } from "./PrepaPP";
 
 const VIDE: Omit<Epreuve, "id"> = { type: "DS", matiere: "", debut: "", dureeMin: 240, lieu: "" };
 
@@ -58,6 +60,12 @@ function demainHuitHeures() {
 }
 
 export function Prepa() {
+  // Planning Plus réglé : la version Portal de Planning Plus.
+  if (usePlanningPlusActif()) return <PrepaPP />;
+  return <PrepaLocale />;
+}
+
+function PrepaLocale() {
   const maintenant = useMaintenant();
   const { liste: toutes, source } = useEpreuves();
   const liste = prochainesEpreuves(toutes, maintenant);

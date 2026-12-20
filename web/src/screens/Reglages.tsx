@@ -442,6 +442,9 @@ function ReglagesVeille() {
       <Ligne titre="Luminosité selon l'heure" texte="Pleine en journée, plus douce le soir, très basse la nuit">
         <Interrupteur label="Luminosité selon l'heure" actif={v.luminositeAuto} onChange={(x) => majV({ luminositeAuto: x })} />
       </Ligne>
+      <Ligne titre="Post-it sur la veille" texte="Tes post-it Planning Plus sur la Galerie, la Grande horloge, le Magazine, le Tableau de bord et la Nuit">
+        <Interrupteur label="Post-it sur la veille" actif={v.postIts} onChange={(x) => majV({ postIts: x })} />
+      </Ligne>
       <Ligne titre="Photos masquées (invités)" texte="Aussi dans le centre de contrôle">
         <Interrupteur label="Photos masquées" actif={v.photosMasquees} onChange={(x) => majV({ photosMasquees: x })} />
       </Ligne>

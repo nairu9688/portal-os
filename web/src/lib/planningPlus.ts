@@ -29,6 +29,32 @@ export interface PPDevoir {
   status: string;
 }
 
+export interface PPPostIt {
+  id: string;
+  content: string;
+  color: string | null;
+  pinned: boolean;
+}
+
+export interface PPSessionSoir {
+  id: string;
+  mode: string;
+  status: string;
+  startLabel: string;
+  endLabel: string;
+  ended: boolean;
+  plannedMinutes: number;
+  slotMinutes: number;
+  items: { id: string; label: string; subject: string | null; color: string | null; minutes: number; done: boolean }[];
+}
+
+export interface PPChrono {
+  running: boolean;
+  startedAt?: string;
+  label?: string;
+  color?: string | null;
+}
+
 export interface PPWidget {
   ds: PPExamen[];
   kholles: PPExamen[];
@@ -36,7 +62,54 @@ export interface PPWidget {
   homework: PPDevoir[];
   streak: number;
   weekWork?: { realMinutes: number; plannedMinutes: number };
+  notes?: PPPostIt[];
+  tonight?: PPSessionSoir | null;
+  focus?: PPChrono;
 }
+
+/** Couleurs des post-it de Planning Plus. */
+export const COULEURS_POSTIT: Record<string, { fond: string; texte: string }> = {
+  yellow: { fond: "#FBE38A", texte: "#3d3418" },
+  pink: { fond: "#F7B6CF", texte: "#43202e" },
+  blue: { fond: "#A9D2F7", texte: "#16304a" },
+  green: { fond: "#B7E4B0", texte: "#1d3a1a" },
+  orange: { fond: "#F9C58D", texte: "#45290f" },
+  purple: { fond: "#CDB8F2", texte: "#2b1e47" },
+};
+export const couleurPostIt = (c: string | null) => COULEURS_POSTIT[c ?? "yellow"] ?? COULEURS_POSTIT.yellow;
+
+/** Matières reconnues par l'API (clé → nom affiché). */
+export const MATIERES_PP: { cle: string; nom: string }[] = [
+  { cle: "maths", nom: "Maths" },
+  { cle: "eco", nom: "Économie" },
+  { cle: "droit", nom: "Droit" },
+  { cle: "management", nom: "Management" },
+  { cle: "anglais", nom: "Anglais" },
+  { cle: "espagnol", nom: "Espagnol" },
+  { cle: "lettres", nom: "Lettres" },
+  { cle: "philo", nom: "Philo" },
+];
+
+async function ecrire(chemin: string, corps?: object) {
+  const { base, jeton } = config();
+  const rep = await bridge.http(base + chemin, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + jeton, "Content-Type": "application/json" },
+    body: corps ? JSON.stringify(corps) : "",
+    timeoutMs: 15000,
+  });
+  if (rep.status === 403) throw new Error("Le jeton Planning Plus n'a pas le droit d'écriture");
+  if (rep.status < 200 || rep.status >= 300) throw new Error("Planning Plus inaccessible (" + rep.status + ")");
+  invaliderRessource("planning-plus");
+  return rep.body ? JSON.parse(rep.body) : null;
+}
+
+/** Lance le chrono de travail sur une matière (le temps s'ajoute au réel de Planning Plus). */
+export const demarrerChrono = (matiere: string) => ecrire("/api/v1/focus/start", { subject: matiere });
+export const arreterChrono = () => ecrire("/api/v1/focus/stop");
+export const ajouterPostIt = (content: string, color = "yellow") => ecrire("/api/v1/notes", { content, color });
+export const rangerPostIt = (id: string) => ecrire(`/api/v1/notes/${id}/done`);
+
 
 function config() {
   const { planningPlus, planningPlusJeton } = reglages.get().sources;
