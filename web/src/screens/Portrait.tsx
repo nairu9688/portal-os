@@ -1,10 +1,10 @@
 import { reglages } from "../lib/etat";
 import { useMaintenant } from "../lib/horloge";
-import { useBrief } from "../lib/sources";
+import { useEdition } from "../lib/dailyBrief";
 import { useMeteo, libelleMeteo, familleMeteo } from "../lib/meteo";
 import { dateLongue, heure } from "../lib/temps";
 import { IconeMeteo } from "../widgets/infos";
-import { LecteurArticle } from "./Brief";
+import { MorningBriefCompact } from "./Brief";
 import { Panneau, Segments } from "../ui/base";
 
 /** Mise en page dédiée quand le Portal est tourné : lecture du Brief ou cadre photo. */
@@ -12,7 +12,7 @@ export function Portrait() {
   const maintenant = useMaintenant();
   const r = reglages.use();
   const { data: meteo } = useMeteo();
-  const { data: brief } = useBrief();
+  const { data: brief } = useEdition("fr");
 
   if (r.portrait === "cadre")
     return (
@@ -53,7 +53,7 @@ export function Portrait() {
         )}
       </Panneau>
       <Panneau className="min-h-0 grow px-8 py-7">
-        <LecteurArticle article={brief?.fr[0]} />
+        {brief ? <MorningBriefCompact edition={brief} /> : <span className="texte-2 text-[22px]">Chargement…</span>}
       </Panneau>
       <Segments
         className="self-center"

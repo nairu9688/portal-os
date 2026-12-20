@@ -4,9 +4,8 @@ import { bridge, type MediaState } from "../lib/bridge";
 import { useDecalage, useMedia, useParoles, usePosition } from "../lib/media";
 import { ligneCourante } from "../lib/lrc";
 import { minSec } from "../lib/temps";
-import { useBrief } from "../lib/sources";
 import { ouvrir } from "../lib/apps";
-import { palabraDelDia } from "../data/palabras";
+import { sujets, useEdition, useMotDuJour } from "../lib/dailyBrief";
 import { WATCH } from "../data/apps";
 import { BoutonRond, cx } from "../ui/base";
 
@@ -156,16 +155,16 @@ export function TuileTve({ apercu, compacte }: { apercu?: boolean; compacte?: bo
 }
 
 export function Espanol({ taille, apercu }: WidgetProps) {
-  const p = palabraDelDia();
-  const { data } = useBrief();
-  const articles = data?.es ?? [];
+  const p = useMotDuJour();
+  const { data } = useEdition("es");
+  const articles = data && data.lang === "es" ? sujets(data) : [];
   if (taille === "moyen")
     return (
       <div className="flex h-full gap-5">
         <TuileTve apercu={apercu} compacte />
         <div className="flex min-w-0 flex-col gap-3">
           <span className="texte-2 titre-widget">Español</span>
-          {articles[0] && <span className="line-clamp-2 text-[20px] font-semibold leading-[26px]">{articles[0].titre}</span>}
+          {articles[0] && <span className="line-clamp-2 text-[20px] font-semibold leading-[26px]">{articles[0].title}</span>}
           <span className="text-[19px] leading-[25px]">
             Palabra del día : <b>« {p.mot} »</b>
           </span>
@@ -179,7 +178,7 @@ export function Espanol({ taille, apercu }: WidgetProps) {
       <span className="texte-2 titre-widget">Español</span>
       {articles.slice(0, 2).map((a, i) => (
         <span key={i} className="line-clamp-2 text-[21px] font-semibold leading-[27px]">
-          {a.titre}
+          {a.title}
         </span>
       ))}
       <div className="creux mt-auto flex flex-col gap-1 rounded-[20px] p-4">

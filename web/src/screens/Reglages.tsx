@@ -536,7 +536,7 @@ function Sources() {
         placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
         secret
       />
-      <ChampSource titre="Daily Brief" texte="Adresse d'un fichier JSON au format décrit dans docs/sources.md." cle="briefUrl" placeholder="https://…/brief.json" />
+      <ChampSource titre="Daily Brief" texte="Adresse du site Daily Brief. Laisse vide pour ton site habituel." cle="briefUrl" placeholder="https://daily-brief-naim1.vercel.app" />
       <ChampSource titre="AnkiConnect" texte="Anki ouvert sur le PC, avec le module AnkiConnect, sur le même Wi-Fi." cle="ankiConnect" placeholder="http://192.168.1.20:8765" />
       <ChampSource titre="Planning Plus" texte="Adresse de ton Planning Plus : DS, khôlles et devoirs (synchronisés avec Google Tasks)." cle="planningPlus" placeholder="https://planning-plus….vercel.app" />
       <ChampSource titre="Jeton Planning Plus" texte="Planning Plus, Réglages, Tokens API (« pp_… »). Reste sur le Portal." cle="planningPlusJeton" placeholder="pp_…" secret />

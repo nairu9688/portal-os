@@ -6,7 +6,6 @@ import { lireIcs } from "./ics";
 import { useRessource } from "./ressource";
 import type { Epreuve, Evenement } from "./types";
 import { agendaExemple, ANKI_EXEMPLE } from "../data/exemple";
-import { BRIEF_EXEMPLE, type Brief } from "../data/brief";
 import { ajouterDevoir, devoirFait, epreuvesDepuisPP, usePlanningPlus } from "./planningPlus";
 
 /* ---------- Agenda ---------- */
@@ -122,21 +121,6 @@ export function useAnki() {
   );
 }
 
-/* ---------- Daily Brief ---------- */
-
-export function useBrief() {
-  const { briefUrl } = reglages.use().sources;
-  return useRessource<Brief & { exemple: boolean }>(
-    `brief:${briefUrl}`,
-    async () => {
-      if (!briefUrl) return { ...BRIEF_EXEMPLE, exemple: true };
-      const rep = await bridge.http(briefUrl);
-      if (rep.status !== 200) throw new Error("Daily Brief inaccessible (" + rep.status + ")");
-      return { ...(JSON.parse(rep.body) as Brief), exemple: false };
-    },
-    30 * 60000,
-  );
-}
 
 /* ---------- Tâches : devoirs Planning Plus (Google Tasks) ou liste locale ---------- */
 

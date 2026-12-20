@@ -5,7 +5,8 @@ import { reglages } from "../lib/etat";
 import { useMaintenant } from "../lib/horloge";
 import { dateLongue, heure, heure2, salutation, JOURS } from "../lib/temps";
 import { familleMeteo, libelleMeteo, useMeteo, type FamilleMeteo } from "../lib/meteo";
-import { useAnki, useAgenda, useBrief } from "../lib/sources";
+import { useAnki, useAgenda } from "../lib/sources";
+import { photoDe, sujets, useEdition } from "../lib/dailyBrief";
 import { envoyer, resumeDuJour } from "../lib/assistant";
 import { cx, Exemple, Segments } from "../ui/base";
 import { Cadran } from "../ui/Cadran";
@@ -179,18 +180,21 @@ export function Meteo({ taille }: WidgetProps) {
 /* ---------------- Daily Brief ---------------- */
 
 export function DailyBrief({ taille }: WidgetProps) {
-  const { data } = useBrief();
+  const { data } = useEdition("fr");
+  const { data: en } = useEdition(taille === "grand" ? "en" : "fr");
+  const { data: es } = useEdition(taille === "grand" ? "es" : "fr");
   if (!data) return <span className="texte-2">Chargement…</span>;
-  const edition = new Date(data.edition);
-  const une = data.fr[0];
-  const total = data.fr.length + data.en.length + data.es.length;
+  const edition = new Date(data.generatedAt);
+  const tous = sujets(data);
+  const une = tous[0];
+  const photo = tous.map(photoDe).find(Boolean);
   if (taille === "petit")
     return (
       <div className="flex h-full flex-col justify-between">
         <span className="texte-2 titre-widget">Daily Brief</span>
-        <span className="line-clamp-4 text-[22px] font-bold leading-[28px]">{une?.titre}</span>
+        <span className="line-clamp-4 text-[22px] font-bold leading-[28px]">{data.headline}</span>
         <span className="texte-2 text-[17px]">
-          {total} infos · {heure(edition)}
+          {data.morningBrief.length} infos · {heure(edition)}
         </span>
       </div>
     );
@@ -204,25 +208,25 @@ export function DailyBrief({ taille }: WidgetProps) {
             <span className="rounded-full bg-white px-3 text-[17px] font-bold leading-[26px] text-encre">FR</span>
           </div>
         </div>
-        {data.fr.slice(0, 3).map((a, i) => (
+        {data.morningBrief.slice(0, 3).map((m, i) => (
           <span key={i} className={cx("line-clamp-1 text-[21px] leading-[28px]", i === 0 ? "font-bold" : "font-semibold texte-2")}>
-            {a.titre}
+            {m.lead} {i === 0 ? m.text : ""}
           </span>
         ))}
       </div>
     );
   return (
     <div className="flex h-full flex-col gap-4">
-      <span className="texte-2 titre-widget">Daily Brief · édition de {heure(edition).replace(":00", " h")}</span>
+      <span className="texte-2 titre-widget">Daily Brief · édition de {heure(edition)}</span>
       <div
         className="h-[150px] flex-none rounded-[24px] bg-cover bg-center"
-        style={{ background: une?.image ? `center / cover url(${une.image})` : "linear-gradient(135deg, rgba(27,42,92,0.9), rgba(60,80,140,0.6))" }}
+        style={{ background: photo ? `center / cover url(${photo.src})` : "linear-gradient(135deg, rgba(27,42,92,0.9), rgba(60,80,140,0.6))" }}
       />
-      <span className="text-[26px] font-bold leading-[32px]">{une?.titre}</span>
-      <span className="texte-2 line-clamp-3 text-[20px] leading-[28px]">{une?.resume}</span>
+      <span className="line-clamp-2 text-[26px] font-bold leading-[32px]">{data.headline}</span>
+      <span className="texte-2 line-clamp-3 text-[20px] leading-[28px]">{data.morningBrief[0]?.text ?? une?.summary}</span>
       <div className="mt-auto flex flex-col gap-2 text-[19px] font-semibold">
-        {data.en[0] && <span className="line-clamp-1">EN · {data.en[0].titre}</span>}
-        {data.es[0] && <span className="line-clamp-1">ES · {data.es[0].titre}</span>}
+        {en && en.lang === "en" && <span className="line-clamp-1">EN · {en.headline}</span>}
+        {es && es.lang === "es" && <span className="line-clamp-1">ES · {es.headline}</span>}
       </div>
     </div>
   );
