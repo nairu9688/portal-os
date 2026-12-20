@@ -3,7 +3,7 @@ import { activerNuit, aller, epreuves, reglages, souvenirs } from "./etat";
 import { lireIcs } from "./ics";
 import { chargerMeteo, libelleMeteo } from "./meteo";
 import { ajouterDevoir, ajouterPostIt, arreterChrono, demarrerChrono, lirePlanningPlus, MATIERES_PP } from "./planningPlus";
-import { jouerPlaylist, raccourcisMusique, raccourciPour } from "./musique";
+import { jouerPlaylist, jouerRecherche, raccourcisMusique, raccourciPour } from "./musique";
 import { adressesIcal, prochainesEpreuves } from "./sources";
 import { memoire } from "./store";
 import { sujets } from "./dailyBrief";
@@ -118,8 +118,12 @@ const OUTILS = [
   },
   {
     name: "jouer_musique",
-    description: "Cherche et lance de la musique dans l'app de musique (Apple Music par défaut) : un titre, un artiste, un album, une playlist ou un genre.",
-    parameters: { type: "object", properties: { recherche: { type: "string" } }, required: ["recherche"] },
+    description: "Cherche et lance de la musique dans Apple Music : un titre, un artiste, un album ou un genre.",
+    parameters: {
+      type: "object",
+      properties: { recherche: { type: "string" }, type: { type: "string", enum: ["titre", "artiste", "album"] }, aleatoire: { type: "boolean" } },
+      required: ["recherche"],
+    },
   },
   {
     name: "controle_musique",
@@ -275,16 +279,16 @@ async function executer(nom: string, args: Record<string, unknown>): Promise<unk
     }
     case "jouer_musique": {
       const recherche = String(args.recherche ?? "");
-      // Une playlist de la bibliothèque qui porte ce nom ? Sinon, Apple Music s'ouvre sur sa recherche.
       const raccourci = raccourciPour(recherche);
-      const res = await jouerPlaylist(raccourci?.playlist ?? recherche, raccourci?.aleatoire ?? true);
-      if (res.ok) {
+      if (raccourci) {
+        const res = await jouerPlaylist(raccourci.playlist, raccourci.aleatoire);
         signaler(`▶ ${res.message}`);
         return res;
       }
-      const ok = bridge.jouerRecherche(r.assistant.appMusique, recherche) || bridge.openUrl(`https://music.apple.com/fr/search?term=${encodeURIComponent(recherche)}`, r.assistant.appMusique);
-      signaler(`Apple Music : ${recherche}`);
-      return { ok, remarque: "Apple Music est ouvert sur la recherche : Naïm doit toucher le résultat." };
+      const type = (["artiste", "album"].includes(String(args.type)) ? args.type : "") as "artiste" | "album" | "";
+      const ok = jouerRecherche(recherche, type, Boolean(args.aleatoire));
+      signaler(`▶ ${recherche}`);
+      return { ok };
     }
     case "session_travail": {
       if (args.action === "arreter") {

@@ -87,6 +87,42 @@ object BibliothequeMusique {
         }
     }
 
+    /**
+     * Demande au lecteur de l'app de chercher et jouer (comme un assistant vocal) : une playlist, un artiste…
+     * `type` : "playlist", "artiste", "album" ou vide. En aléatoire si demandé.
+     */
+    fun rechercher(ctx: Context, paquet: String, recherche: String, type: String, aleatoire: Boolean) {
+        connecter(ctx, paquet) { nav ->
+            if (nav == null) return@connecter
+            val ctrl = MediaControllerCompat(ctx.applicationContext, MediaSessionCompat.Token.fromToken(nav.sessionToken))
+            val t = ctrl.transportControls
+            val extras = android.os.Bundle().apply {
+                when (type) {
+                    "playlist" -> {
+                        putString(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/playlist")
+                        putString("android.intent.extra.playlist", recherche)
+                    }
+                    "artiste" -> {
+                        putString(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, android.provider.MediaStore.Audio.Artists.ENTRY_CONTENT_TYPE)
+                        putString(android.provider.MediaStore.EXTRA_MEDIA_ARTIST, recherche)
+                    }
+                    "album" -> {
+                        putString(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, android.provider.MediaStore.Audio.Albums.ENTRY_CONTENT_TYPE)
+                        putString(android.provider.MediaStore.EXTRA_MEDIA_ALBUM, recherche)
+                    }
+                }
+            }
+            val mode = if (aleatoire) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE
+            runCatching { t.setShuffleMode(mode) }
+            Log.i(TAG, "Recherche « $recherche » ($type) envoyée au lecteur de $paquet")
+            t.playFromSearch(recherche, extras)
+            principal.postDelayed({
+                runCatching { t.setShuffleMode(mode) }
+                Log.i(TAG, "Après recherche : ${ctrl.metadata?.description?.title} — état ${ctrl.playbackState?.state}")
+            }, 3000)
+        }
+    }
+
     /** Joue un élément de la bibliothèque (playlist, album…), en aléatoire si demandé. */
     fun jouer(ctx: Context, paquet: String, mediaId: String, aleatoire: Boolean) {
         connecter(ctx, paquet) { nav ->

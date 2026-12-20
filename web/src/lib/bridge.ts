@@ -73,6 +73,7 @@ interface NativeRaw {
   playFromSearch?(paquet: string, recherche: string): boolean;
   musiqueParcourir?(paquet: string, parent: string, demande: string): void;
   musiqueJouer?(paquet: string, mediaId: string, aleatoire: boolean): void;
+  musiqueRechercher?(paquet: string, recherche: string, type: string, aleatoire: boolean): void;
   vpnDemarrer?(): void;
   vpnArreter?(): void;
   importStorage(json: string): boolean;
@@ -365,6 +366,12 @@ export const bridge = {
     return true;
   },
   musiqueJouer: (paquet: string, mediaId: string, aleatoire: boolean) => n.musiqueJouer?.(paquet, mediaId, aleatoire),
+  /** Demande au lecteur de l'app de chercher et jouer (playlist, artiste, album). */
+  musiqueRechercher: (paquet: string, recherche: string, type: "playlist" | "artiste" | "album" | "", aleatoire: boolean): boolean => {
+    if (!n.musiqueRechercher) return false;
+    n.musiqueRechercher(paquet, recherche, type, aleatoire);
+    return true;
+  },
   vpnArreter: () => n.vpnArreter?.(),
   /** Configuration déposée par le Mac via ADB (lue une seule fois). */
   configImportee: (): string | null => n.takeImportConfig?.() ?? null,

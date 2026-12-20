@@ -262,6 +262,10 @@ class PortalBridge(private val activity: Activity) {
     @JavascriptInterface
     fun musiqueJouer(paquet: String, mediaId: String, aleatoire: Boolean) = BibliothequeMusique.jouer(activity, paquet, mediaId, aleatoire)
 
+    @JavascriptInterface
+    fun musiqueRechercher(paquet: String, recherche: String, type: String, aleatoire: Boolean) =
+        BibliothequeMusique.rechercher(activity, paquet, recherche, type, aleatoire)
+
     /* ---------------- VPN espagnol (RTVE) ---------------- */
 
     /** État du VPN : app installée, profil présent, état de la connexion, serveur. */

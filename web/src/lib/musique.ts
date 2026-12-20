@@ -102,17 +102,28 @@ export async function trouverPlaylist(nom: string, paquet = APPLE_MUSIC): Promis
   return null;
 }
 
-/** Lance une playlist de la bibliothèque, en aléatoire par défaut. */
+/**
+ * Lance une playlist, en aléatoire par défaut. Apple Music cache sa bibliothèque aux autres apps
+ * (racine vide) : on demande alors à son lecteur de chercher la playlist, comme le ferait un assistant vocal.
+ */
 export async function jouerPlaylist(nom: string, aleatoire = true, paquet = APPLE_MUSIC): Promise<{ ok: boolean; message: string }> {
-  let p: ElementBibliotheque | null;
-  try {
-    p = await trouverPlaylist(nom, paquet);
-  } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  const connue = trouvees.get()[normaliser(nom)];
+  if (connue) {
+    bridge.musiqueJouer(paquet, connue, aleatoire);
+    return { ok: true, message: `${nom}${aleatoire ? " en aléatoire" : ""}` };
   }
-  if (!p) return { ok: false, message: `Playlist « ${nom} » introuvable dans la bibliothèque` };
-  bridge.musiqueJouer(paquet, p.id, aleatoire);
-  return { ok: true, message: `${p.titre}${aleatoire ? " en aléatoire" : ""}` };
+  const p = await trouverPlaylist(nom, paquet).catch(() => null);
+  if (p) {
+    bridge.musiqueJouer(paquet, p.id, aleatoire);
+    return { ok: true, message: `${p.titre}${aleatoire ? " en aléatoire" : ""}` };
+  }
+  if (!bridge.musiqueRechercher(paquet, nom, "playlist", aleatoire)) return { ok: false, message: "Lecture impossible ici" };
+  return { ok: true, message: `${nom}${aleatoire ? " en aléatoire" : ""}` };
+}
+
+/** Un artiste, un album ou un titre, cherché et joué par le lecteur de l'app. */
+export function jouerRecherche(recherche: string, type: "artiste" | "album" | "" = "", aleatoire = false, paquet = APPLE_MUSIC): boolean {
+  return bridge.musiqueRechercher(paquet, recherche, type, aleatoire);
 }
 
 /** Retient l'élément de bibliothèque choisi à la main pour une playlist. */
@@ -121,7 +132,7 @@ export function retenirPlaylist(nom: string, mediaId: string) {
 }
 
 // Pour les tests sur l'appareil (lancés depuis le Mac par ADB).
-(window as unknown as Record<string, unknown>).__musique = { parcourir, trouverPlaylist, jouerPlaylist };
+(window as unknown as Record<string, unknown>).__musique = { parcourir, trouverPlaylist, jouerPlaylist, jouerRecherche };
 
 /** Le raccourci qui correspond à une demande (« mets ma musique de vieux »…), s'il y en a un. */
 export function raccourciPour(demande: string): RaccourciMusique | undefined {
