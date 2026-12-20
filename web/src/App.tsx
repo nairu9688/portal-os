@@ -20,7 +20,6 @@ import { Espanol } from "./screens/Espanol";
 import { Prepa } from "./screens/Prepa";
 import { Routines } from "./screens/Routines";
 import { Reglages } from "./screens/Reglages";
-import { Nuit } from "./screens/Nuit";
 import { Portrait } from "./screens/Portrait";
 
 const ECRANS: Record<Ecran, () => ReactNode> = {
@@ -131,7 +130,14 @@ export function App() {
         {!(scene.portrait && r.portrait !== "interface") && <CentreControle />}
         <IndicateurVolume />
       </div>
-      {nav.nuit && <Nuit />}
+      {nav.nuit && (
+        // Mode nuit (lune, routine) : la Nuit de l'écran de veille, avec le planning du jour. Un toucher en sort.
+        <div className="fixed inset-0 z-50 bg-black" onClick={() => activerNuit(false)} data-testid="nuit">
+          <div className="absolute left-1/2 top-1/2 overflow-hidden" style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}>
+            <Veille mode="nuit" />
+          </div>
+        </div>
+      )}
       {veilleEnCours && !veilleApercu && (
         <div className="absolute left-1/2 top-1/2 overflow-hidden" style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}>
           <Veille onQuitter={quitterVeille} />

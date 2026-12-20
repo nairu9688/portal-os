@@ -1,5 +1,5 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { CalendarDays, Droplets, Images, Maximize2, Music2, Pause, Play, Shuffle, SkipBack, SkipForward, Thermometer, Wind } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { CalendarDays, ChevronRight, Droplets, Images, Maximize2, Music2, Pause, Play, Shuffle, SkipBack, SkipForward, Thermometer, Wind } from "lucide-react";
 import { bridge, type MediaState } from "../lib/bridge";
 import { reglages, scene } from "../lib/etat";
 import { useMaintenant } from "../lib/horloge";
@@ -9,7 +9,7 @@ import { ligneCourante } from "../lib/lrc";
 import { familleMeteo, libelleMeteo, useMeteo } from "../lib/meteo";
 import { useAgenda } from "../lib/sources";
 import { dateLongue, heure2, minSec } from "../lib/temps";
-import { dansPlage, estPortrait, forcageVeille, STYLES_ALTERNES, useDiaporama, usePhotosVeille, veilleReglages, type ModeVeille, type PhotoVeille } from "../lib/veille";
+import { dansPlage, decalages, estPortrait, forcageVeille, photoSuivante, STYLES_ALTERNES, styleSuivant, useDiaporama, usePhotosVeille, veilleReglages, type ModeVeille, type PhotoVeille } from "../lib/veille";
 import { Cadran } from "../ui/Cadran";
 import { cx } from "../ui/base";
 import { IconeMeteo } from "../widgets/infos";
@@ -68,13 +68,63 @@ function rendu(mode: ModeVeille, opts: { sansMusique?: boolean } = {}): ReactNod
   }
 }
 
+/** Styles où glisser change de photo et où la flèche « style suivant » a du sens. */
+const AVEC_GESTES: ModeVeille[] = [...STYLES_ALTERNES, "alterner", "sans-photo"];
+
 export function Veille({ mode: force, onQuitter }: { mode?: ModeVeille; onQuitter?: () => void }) {
-  const mode = useModeVeille(force);
+  const choisi = useModeVeille(force);
   const forcage = forcageVeille.use();
   const media = useMedia();
+  const d = decalages.use();
+  const depart = useRef<{ x: number; y: number } | null>(null);
+  const aGlisse = useRef(false);
+  // Style fixe + flèche : on passe aux styles suivants de la liste.
+  const k = STYLES_ALTERNES.indexOf(choisi);
+  const mode = d.style && k >= 0 ? STYLES_ALTERNES[(k + d.style) % STYLES_ALTERNES.length] : choisi;
+  const gestes = AVEC_GESTES.includes(mode);
   return (
-    <div className="absolute inset-0 z-[60] overflow-hidden bg-black text-white" data-testid="veille" data-mode={mode} onClick={onQuitter}>
+    <div
+      className="absolute inset-0 z-[60] touch-none overflow-hidden bg-black text-white"
+      data-testid="veille"
+      data-mode={mode}
+      onPointerDown={(e) => {
+        depart.current = { x: e.clientX, y: e.clientY };
+        aGlisse.current = false;
+      }}
+      onPointerUp={(e) => {
+        const p = depart.current;
+        depart.current = null;
+        if (!p || !gestes) return;
+        const dx = e.clientX - p.x;
+        const dy = e.clientY - p.y;
+        // Glisser vers la gauche : photo suivante ; vers la droite : précédente.
+        if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          aGlisse.current = true;
+          photoSuivante(dx < 0 ? 1 : -1);
+        }
+      }}
+      onClick={() => {
+        if (aGlisse.current) {
+          aGlisse.current = false;
+          return;
+        }
+        onQuitter?.();
+      }}
+    >
       {rendu(mode)}
+      {gestes && (
+        <button
+          aria-label="Style suivant"
+          data-testid="style-suivant"
+          className="absolute bottom-5 right-5 z-10 flex h-[56px] w-[56px] items-center justify-center rounded-full bg-black/40 text-white/90 backdrop-blur-xl"
+          onClick={(e) => {
+            e.stopPropagation();
+            styleSuivant();
+          }}
+        >
+          <ChevronRight size={28} strokeWidth={1.75} />
+        </button>
+      )}
       {forcage && media?.enLecture && !force && (
         <BoutonsVeille>
           <BoutonVeille label="Revenir à l'alternance des styles" onClick={() => forcageVeille.set(null)}>
@@ -105,10 +155,12 @@ function BoutonVeille({ label, onClick, children }: { label: string; onClick: ()
 
 /** « Tout alterner » : un style avec photos toutes les `dureeStyle` secondes. */
 function Alterner() {
-  const { dureeStyle } = veilleReglages.use();
-  const i = useDiaporama(STYLES_ALTERNES.length, dureeStyle);
+  const { dureeStyle, styles } = veilleReglages.use();
+  const choisis = STYLES_ALTERNES.filter((s) => styles.includes(s));
+  const liste = choisis.length ? choisis : STYLES_ALTERNES;
+  const i = useDiaporama(liste.length, dureeStyle, undefined, "style");
   const media = useMedia();
-  const mode = STYLES_ALTERNES[i];
+  const mode = liste[i];
   return (
     <>
       <div key={mode} className="fondu-fond absolute inset-0">
@@ -131,7 +183,7 @@ function Alterner() {
 /** Mode invités : Magazine et Tableau de bord sans aucune photo, en alternance. */
 function SansPhoto() {
   const { dureeStyle } = veilleReglages.use();
-  const i = useDiaporama(3, dureeStyle);
+  const i = useDiaporama(3, dureeStyle, undefined, "style");
   return (
     <div key={i} className="fondu-fond absolute inset-0">
       {i === 0 ? <Magazine sansPhoto /> : i === 1 ? <Tableau sansPhoto /> : <Magazine sansPhoto sombre />}
@@ -309,7 +361,7 @@ function PanneauMusique({ media, className }: { media: MediaState; className?: s
 function Galerie({ sansMusique }: { sansMusique?: boolean }) {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
-  const i = useDiaporama(photos.length, duree);
+  const i = useDiaporama(photos.length, duree, undefined, "photo");
   const maintenant = useMaintenant();
   const style = useStyleHorloge();
   const media = useMedia();
@@ -340,7 +392,7 @@ function Galerie({ sansMusique }: { sansMusique?: boolean }) {
 function Cadre() {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
-  const i = useDiaporama(photos.length, duree);
+  const i = useDiaporama(photos.length, duree, undefined, "photo");
   const p = photos[i];
   const maintenant = useMaintenant();
   const style = useStyleHorloge();
@@ -372,7 +424,7 @@ function Diptyque() {
   const { duree } = veilleReglages.use();
   const verticales = photos.filter(estPortrait);
   const liste = verticales.length >= 2 ? verticales : photos;
-  const i = useDiaporama(Math.ceil(liste.length / 2), duree) * 2;
+  const i = useDiaporama(Math.ceil(liste.length / 2), duree, undefined, "photo") * 2;
   const maintenant = useMaintenant();
   const style = useStyleHorloge();
   const m = useMeteo().data;
@@ -407,7 +459,7 @@ function Diptyque() {
 function Mosaique() {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
-  const tour = useDiaporama(10_000, Math.max(6, duree / 2));
+  const tour = useDiaporama(10_000, Math.max(6, duree / 2), undefined, "photo");
   const maintenant = useMaintenant();
   const style = useStyleHorloge();
   const m = useMeteo().data;
@@ -448,7 +500,7 @@ function Mosaique() {
 function Travelling() {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
-  const i = useDiaporama(photos.length, duree);
+  const i = useDiaporama(photos.length, duree, undefined, "photo");
   const maintenant = useMaintenant();
   const style = useStyleHorloge();
   const sens = ["travelling-a", "travelling-b", "travelling-c"][i % 3];
@@ -456,7 +508,7 @@ function Travelling() {
     <div className="absolute inset-0">
       <Photo photo={photos[i]} forcerCouverture className={sens} style={{ animationDuration: `${duree + 2}s, 1.2s` }} />
       <Degrade haut={false} />
-      <div className="absolute bottom-8 right-10 flex flex-col items-end" style={ombre}>
+      <div className="absolute bottom-24 right-10 flex flex-col items-end" style={ombre}>
         <Cadran date={maintenant} style={style} taille={style === "flip" ? 48 : 72} />
         <span className="text-[20px] font-semibold">{dateLongue(maintenant)}</span>
       </div>
@@ -468,7 +520,7 @@ function Travelling() {
 function GrandeHorloge() {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
-  const i = useDiaporama(photos.length, duree * 2);
+  const i = useDiaporama(photos.length, duree * 2, undefined, "photo");
   const maintenant = useMaintenant();
   const style = useStyleHorloge();
   const m = useMeteo().data;
@@ -497,7 +549,7 @@ function GrandeHorloge() {
 function Polaroids() {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
-  const tour = useDiaporama(100_000, Math.max(6, duree / 2));
+  const tour = useDiaporama(100_000, Math.max(6, duree / 2), undefined, "photo");
   const maintenant = useMaintenant();
   const style = useStyleHorloge();
   const { portrait } = scene.use();
@@ -522,11 +574,13 @@ function Polaroids() {
               style={{ left: `${x}%`, top: `${y}%`, transform: `rotate(${r}deg)`, width: estPortrait(p) ? 300 : 400 }}
             >
               <img src={p.url} alt="" className="block w-full object-cover" style={{ aspectRatio: estPortrait(p) ? "3 / 4" : "4 / 3" }} />
-              <span className="absolute bottom-[14px] left-[16px] font-serif-ed text-[24px] italic text-[#3b3530]">{p.date ? dateLongue(new Date(p.date)) : ""}</span>
+              <span className="absolute bottom-[14px] left-[16px] font-serif-ed text-[24px] italic text-[#3b3530]">
+                {p.date ? new Date(p.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : ""}
+              </span>
             </div>
           );
         })}
-      <div className="absolute bottom-8 right-10 flex flex-col items-end text-[#F7F3EC]" style={ombre}>
+      <div className="absolute bottom-24 right-10 flex flex-col items-end text-[#F7F3EC]" style={ombre}>
         <Cadran date={maintenant} style={style === "theme" ? "editorial" : style} taille={style === "flip" ? 48 : 84} />
         <span className="font-serif-ed text-[26px] italic">{dateLongue(maintenant)}</span>
       </div>
@@ -538,7 +592,7 @@ function Polaroids() {
 function Magazine({ sombre, sansPhoto }: { sombre?: boolean; sansPhoto?: boolean }) {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
-  const i = useDiaporama(photos.length, duree);
+  const i = useDiaporama(photos.length, duree, undefined, "photo");
   const maintenant = useMaintenant();
   const m = useMeteo().data;
   const { portrait } = scene.use();
@@ -645,7 +699,7 @@ function Pellicule() {
 function Hublot() {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
-  const i = useDiaporama(photos.length, duree);
+  const i = useDiaporama(photos.length, duree, undefined, "photo");
   const p = photos[i];
   const maintenant = useMaintenant();
   const style = useStyleHorloge();
@@ -686,7 +740,7 @@ function Hublot() {
 function Tableau({ sansPhoto }: { sansPhoto?: boolean }) {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
-  const i = useDiaporama(photos.length, duree);
+  const i = useDiaporama(photos.length, duree, undefined, "photo");
   const maintenant = useMaintenant();
   const style = useStyleHorloge();
   const m = useMeteo().data;

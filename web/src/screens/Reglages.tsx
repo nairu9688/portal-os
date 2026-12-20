@@ -5,7 +5,7 @@ import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, reglages, souvenirs
 import { invaliderRessource } from "../lib/ressource";
 import { useMaintenant } from "../lib/horloge";
 import { INFOS_HORLOGE, STYLES_HORLOGE, STYLES_RONDS, styleValide } from "../lib/horloges";
-import { etatSync, lancerVeille, MODES_VEILLE, photosAlbum, synchroniserAlbum, veilleReglages } from "../lib/veille";
+import { etatSync, lancerVeille, MODES_VEILLE, photosAlbum, STYLES_ALTERNES, synchroniserAlbum, veilleReglages } from "../lib/veille";
 import { Cadran } from "../ui/Cadran";
 import { ONGLETS_POSSIBLES } from "../ui/Chrome";
 import { uid } from "../lib/store";
@@ -326,6 +326,7 @@ function ReglagesVeille() {
   const album = photosAlbum.use();
   const [lien, setLien] = useState(v.albumIcloud);
   const majV = (p: Partial<typeof v>) => veilleReglages.set((x) => ({ ...x, ...p }));
+  const tous = STYLES_ALTERNES.every((x) => v.styles.includes(x));
   const etat = sync?.erreur
     ? `Erreur : ${sync.erreur}`
     : sync && !sync.termine
@@ -336,21 +337,40 @@ function ReglagesVeille() {
   return (
     <>
       <div className="flex flex-col gap-3 border-b border-white/10 py-4">
-        <span className="text-[21px] font-semibold">Style</span>
+        <span className="text-[21px] font-semibold">Styles</span>
+        <span className="texte-2 text-[18px]">« Tout alterner », ou seulement ceux que tu coches (un seul : uniquement celui-là).</span>
         <div className="flex flex-wrap gap-2">
-          {MODES_VEILLE.filter((m) => m.id !== "musique" && m.id !== "nuit").map((m) => (
-            <button
-              key={m.id}
-              aria-pressed={v.mode === m.id}
-              onClick={() => majV({ mode: m.id })}
-              className={cx("appui min-h-[56px] rounded-full px-5 text-[18px] font-semibold", v.mode === m.id ? "bg-white text-encre" : "creux")}
-              data-testid={`mode-veille-${m.id}`}
-            >
-              {m.nom}
-            </button>
-          ))}
+          <button
+            aria-pressed={tous}
+            onClick={() => majV({ mode: "alterner", styles: [...STYLES_ALTERNES] })}
+            className={cx("appui min-h-[56px] rounded-full px-5 text-[18px] font-semibold", tous ? "bg-white text-encre" : "creux")}
+            data-testid="mode-veille-alterner"
+          >
+            Tout alterner
+          </button>
+          {MODES_VEILLE.filter((m) => STYLES_ALTERNES.includes(m.id)).map((m) => {
+            const actif = !tous && v.styles.includes(m.id);
+            return (
+              <button
+                key={m.id}
+                aria-pressed={actif}
+                onClick={() => {
+                  // Depuis « Tout alterner », un toucher ne garde que ce style ; ensuite on ajoute ou retire.
+                  const base = tous ? [] : v.styles;
+                  const styles = base.includes(m.id) ? base.filter((x) => x !== m.id) : [...base, m.id];
+                  majV({ mode: "alterner", styles: styles.length ? styles : [...STYLES_ALTERNES] });
+                }}
+                className={cx("appui min-h-[56px] rounded-full px-5 text-[18px] font-semibold", actif ? "bg-white text-encre" : "creux")}
+                data-testid={`mode-veille-${m.id}`}
+              >
+                {m.nom}
+              </button>
+            );
+          })}
         </div>
-        <span className="texte-2 text-[18px]">{MODES_VEILLE.find((m) => m.id === v.mode)?.description}</span>
+        <span className="texte-2 text-[18px]">
+          {tous ? "Tous les styles avec photos, l'un après l'autre." : `${v.styles.length} style${v.styles.length > 1 ? "s" : ""} choisi${v.styles.length > 1 ? "s" : ""}.`} « Sans photo » : la tuile Photos du centre de contrôle.
+        </span>
         <div className="flex gap-3">
           <Bouton onClick={() => lancerVeille()} testId="lancer-veille">
             Lancer maintenant

@@ -275,3 +275,14 @@ select {
 [data-barres="nues"] [data-testid="barre-bas"] {
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
 }
+
+/* Veille : les images ne se « glissent » pas (sinon le navigateur annule le geste de changement de photo). */
+[data-testid="veille"] img {
+  -webkit-user-drag: none;
+  user-select: none;
+  pointer-events: none;
+}
+[data-testid="veille"] {
+  user-select: none;
+  -webkit-user-select: none;
+}

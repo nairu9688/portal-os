@@ -39,6 +39,8 @@ export const STYLES_ALTERNES: ModeVeille[] = ["galerie", "cadre", "diptyque", "m
 
 export interface ReglagesVeille {
   mode: ModeVeille;
+  /** Styles parcourus par l'alternance (tous par défaut ; un seul = ce style uniquement). */
+  styles: ModeVeille[];
   /** « Tout alterner » : secondes par style. */
   dureeStyle: number;
   /** Mode invités : aucune photo personnelle, ni en veille ni en fond d'écran. */
@@ -65,6 +67,7 @@ export interface ReglagesVeille {
 
 export const veilleReglages = persisted<ReglagesVeille>("veille", {
   mode: "alterner",
+  styles: [...STYLES_ALTERNES],
   dureeStyle: 30,
   photosMasquees: false,
   musiqueAuto: true,
@@ -159,6 +162,7 @@ export function lancerVeille() {
 
 export function quitterVeille() {
   veilleActive.set(false);
+  decalages.set({ photo: 0, style: 0 });
 }
 
 export const estPortrait = (p: PhotoVeille) => p.hauteur > p.largeur * 1.05;
@@ -167,14 +171,34 @@ export const estPortrait = (p: PhotoVeille) => p.hauteur > p.largeur * 1.05;
 /** Pour les aperçus : « ?depart=1 » commence le diaporama à la 2e photo. */
 const DEPART_APERCU = Number(new URLSearchParams(location.search).get("depart") ?? 0) || 0;
 
-export function useDiaporama(n: number, secondes: number, depart = DEPART_APERCU): number {
+/**
+ * Avancées manuelles pendant la veille : glisser change de photo, la flèche change de style.
+ * Remises à zéro quand la veille se ferme.
+ */
+export const decalages = memoire({ photo: 0, style: 0 });
+
+export function photoSuivante(sens: 1 | -1) {
+  decalages.set((d) => ({ ...d, photo: d.photo + sens }));
+}
+
+export function styleSuivant() {
+  decalages.set((d) => ({ ...d, style: d.style + 1 }));
+}
+
+/**
+ * Index qui avance toutes les `secondes`. Avec `manuel`, il suit aussi les gestes
+ * (« photo » ou « style ») et le minuteur repart de zéro après chaque geste.
+ */
+export function useDiaporama(n: number, secondes: number, depart = DEPART_APERCU, manuel?: "photo" | "style"): number {
   const [i, setI] = useState(depart);
+  const d = decalages.use();
+  const geste = manuel ? d[manuel] : 0;
   useEffect(() => {
     if (n < 2) return;
     const t = setInterval(() => setI((x) => (x + 1) % n), secondes * 1000);
     return () => clearInterval(t);
-  }, [n, secondes]);
-  return n ? i % n : 0;
+  }, [n, secondes, geste]);
+  return n ? (((i + geste) % n) + n) % n : 0;
 }
 
 /** Vrai entre `debut` et `fin` (« 23:00 » → « 07:00 » passe minuit). */
