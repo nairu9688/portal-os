@@ -137,13 +137,24 @@ object BibliothequeMusique {
             runCatching { t.setShuffleMode(mode) }
             Log.i(TAG, "Lecture du lien $lien")
             t.playFromUri(android.net.Uri.parse(lien), null)
-            principal.postDelayed({
+            // On vérifie jusqu'à 8 s que la lecture a démarré (le premier morceau peut être en chargement),
+            // puis on ramène Portal OS au premier plan si Apple Music s'est ouvert.
+            fun verifier(essai: Int) {
                 runCatching { t.setShuffleMode(mode) }
                 val apres = ctrl.metadata?.description?.title
-                val joue = ctrl.playbackState?.state == PlaybackStateCompat.STATE_PLAYING && apres != avant
-                Log.i(TAG, "Après le lien : $apres (état ${ctrl.playbackState?.state}, ${if (joue) "joué" else "pas joué"})")
-                EvenementsWeb.emettre("musique-lien", JSONObject().put("lien", lien).put("joue", joue).toString())
-            }, 3500)
+                val st = ctrl.playbackState?.state
+                val enRoute = apres != avant && (st == PlaybackStateCompat.STATE_PLAYING || st == PlaybackStateCompat.STATE_BUFFERING)
+                if (!enRoute && essai < 4) return principal.postDelayed({ verifier(essai + 1) }, 2000).let { }
+                Log.i(TAG, "Après le lien : $apres (état $st, ${if (enRoute) "joué" else "pas joué"})")
+                EvenementsWeb.emettre("musique-lien", JSONObject().put("lien", lien).put("joue", enRoute).toString())
+                if (enRoute) {
+                    ctx.startActivity(
+                        android.content.Intent(ctx, MainActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+                    )
+                }
+            }
+            principal.postDelayed({ verifier(0) }, 2000)
         }
     }
 

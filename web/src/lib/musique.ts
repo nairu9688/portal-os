@@ -148,7 +148,7 @@ export async function jouerRaccourci(r: RaccourciMusique, paquet = APPLE_MUSIC):
       setTimeout(() => {
         stop();
         fin(false);
-      }, 6000);
+      }, 12000);
     });
     if (ok && verdict) return { ok: true, message: `${r.nom}${r.aleatoire ? " en aléatoire" : ""}` };
     bridge.openUrl(r.lien, paquet);
