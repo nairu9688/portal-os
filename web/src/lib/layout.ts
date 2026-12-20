@@ -168,3 +168,29 @@ export function versPortrait(layout: Placement[]): Placement[] {
   }
   return places;
 }
+
+/* ------------------------------------------------------------------ */
+/* Pages suivantes de l'accueil : tous les widgets absents de la page 1 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Range, page après page (grille 4 × 2), les widgets qui ne sont pas sur la page 1,
+ * chacun dans sa taille par défaut. Un widget trop grand pour la place restante passe à la page suivante.
+ */
+export function pagesSuivantes(page1: Placement[], tous: WidgetKind[], tailleDefaut: (k: WidgetKind) => Taille): Placement[][] {
+  const presents = new Set(page1.map((p) => p.kind));
+  const pages: Placement[][] = [];
+  let page: Placement[] = [];
+  for (const kind of tous.filter((k) => !presents.has(k))) {
+    const taille = tailleDefaut(kind);
+    let spot = placeLibre(page, taille);
+    if (!spot) {
+      pages.push(page);
+      page = [];
+      spot = placeLibre(page, taille);
+    }
+    if (spot) page.push({ id: "auto-" + kind, kind, taille, ...spot });
+  }
+  if (page.length) pages.push(page);
+  return pages;
+}

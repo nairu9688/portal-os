@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajouter, deplacer, deposer, layoutValide, peutPlacer, placeLibre, redimensionner, versPortrait } from "./layout";
+import { ajouter, deplacer, deposer, layoutValide, peutPlacer, placeLibre, redimensionner, versPortrait, pagesSuivantes } from "./layout";
 import type { Placement } from "./types";
 
 const base: Placement[] = [
@@ -85,5 +85,17 @@ describe("versPortrait", () => {
   it("garde un grand widget entier", () => {
     const p = versPortrait([P("g", "grand", 2, 0), P("h", "moyen", 0, 0)]);
     expect(p.find((x) => x.id === "g")).toMatchObject({ col: 0, row: 2 });
+  });
+});
+
+describe("pagesSuivantes", () => {
+  it("range tous les widgets absents de la page 1, sans chevauchement", () => {
+    const page1: Placement[] = [{ id: "a", kind: "horloge", taille: "moyen", col: 0, row: 0 }];
+    const tous = ["horloge", "meteo", "agenda", "taches", "anki", "pomodoro", "musique"] as never[];
+    const pages = pagesSuivantes(page1, tous, (k) => ((k as string) === "agenda" ? "grand" : "petit"));
+    const kinds = pages.flat().map((p) => p.kind);
+    expect(kinds).not.toContain("horloge");
+    expect(kinds.sort()).toEqual(["agenda", "anki", "meteo", "musique", "pomodoro", "taches"]);
+    for (const p of pages) expect(layoutValide(p)).toBe(true);
   });
 });

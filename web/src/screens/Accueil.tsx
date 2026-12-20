@@ -1,7 +1,8 @@
-import { useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { Check, Minus, Plus, Search } from "lucide-react";
 import { disposition, navigation, scene } from "../lib/etat";
-import { ajouter, deplacer, deposer, recaler, redimensionner, retirer, SPANS, versPortrait } from "../lib/layout";
+import { memoire } from "../lib/store";
+import { ajouter, deplacer, deposer, pagesSuivantes, recaler, redimensionner, retirer, SPANS, versPortrait } from "../lib/layout";
 import type { Categorie, Placement, Taille, WidgetKind } from "../lib/types";
 import { DIMENSIONS, Widget } from "../widgets/Widget";
 import { CATEGORIES, INITIALE_TAILLE, LIBELLE_TAILLE, REGISTRE, WIDGETS } from "../widgets/registry";
@@ -21,16 +22,44 @@ function rect(p: Pick<Placement, "taille" | "col" | "row">) {
 /* Accueil normal                                                      */
 /* ------------------------------------------------------------------ */
 
-export function Accueil() {
+/** Taille d'un widget sur les pages suivantes : moyen s'il le peut, sinon sa première taille. */
+const tailleParDefaut = (k: WidgetKind): Taille => (REGISTRE[k].tailles.includes("moyen") ? "moyen" : REGISTRE[k].tailles[0]);
+
+/** Page 1 = la disposition choisie ; ensuite, tous les autres widgets, rangés automatiquement. */
+function usePages(): Placement[][] {
   const layout = disposition.use();
+  return useMemo(() => [layout, ...pagesSuivantes(layout, WIDGETS.map((w) => w.kind), tailleParDefaut)], [layout]);
+}
+
+export const pageAccueil = memoire(0);
+
+export function Accueil() {
   const { modifier } = navigation.use();
   const { portrait } = scene.use();
-  if (portrait) return <AccueilPortrait />;
-  if (modifier) return <Editeur />;
+  if (modifier && !portrait) return <Editeur />;
+  return <Pages portrait={portrait} />;
+}
+
+function Page({ placements, portrait }: { placements: Placement[]; portrait: boolean }) {
+  if (portrait) {
+    const layout = versPortrait(placements);
+    return (
+      <div className="grid h-full w-full flex-none grid-cols-2 grid-rows-4 gap-5" data-orientation="portrait">
+        {layout.map((p) => {
+          const [w, h] = SPANS[p.taille];
+          return (
+            <div key={p.id} className="min-h-0" style={{ gridColumn: `${p.col + 1} / span ${w}`, gridRow: `${p.row + 1} / span ${h}` }}>
+              <Widget kind={p.kind} taille={p.taille} />
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
   return (
-    <div className="relative flex-none" style={{ width: GRILLE_L, height: GRILLE_H }} data-testid="grille">
-      {layout.map((p) => (
-        <div key={p.id} className="apparition absolute" style={rect(p)}>
+    <div className="relative flex-none" style={{ width: GRILLE_L, height: GRILLE_H }}>
+      {placements.map((p) => (
+        <div key={p.id} className="absolute" style={rect(p)}>
           <Widget kind={p.kind} taille={p.taille} />
         </div>
       ))}
@@ -38,19 +67,92 @@ export function Accueil() {
   );
 }
 
-/** Portrait : la même disposition, réorganisée sur 2 colonnes × 4 rangées qui remplissent l'écran. */
-function AccueilPortrait() {
-  const layout = versPortrait(disposition.use());
+/** Les pages de l'accueil, côte à côte : on glisse de droite à gauche pour voir la suite. */
+function Pages({ portrait }: { portrait: boolean }) {
+  const pages = usePages();
+  const page = Math.min(pageAccueil.use(), pages.length - 1);
+  const cadre = useRef<HTMLDivElement>(null);
+  const [glisse, setGlisse] = useState(0);
+  const depart = useRef<{ x: number; y: number } | null>(null);
+  const aGlisse = useRef(false);
+  const ecart = 20;
+  const largeur = () => cadre.current?.clientWidth ?? GRILLE_L;
+
   return (
-    <div className="grid h-full min-h-0 grow grid-cols-2 grid-rows-4 gap-5" data-testid="grille" data-orientation="portrait">
-      {layout.map((p) => {
-        const [w, h] = SPANS[p.taille];
-        return (
-          <div key={p.id} className="apparition min-h-0" style={{ gridColumn: `${p.col + 1} / span ${w}`, gridRow: `${p.row + 1} / span ${h}` }}>
-            <Widget kind={p.kind} taille={p.taille} />
+    <div className="relative flex min-h-0 grow flex-col" data-testid="grille" data-page={page}>
+      <div
+        ref={cadre}
+        className={cx("relative min-h-0 grow touch-pan-y [overflow-x:clip] [overflow-clip-margin:24px]", portrait ? "" : "flex-none")}
+        style={portrait ? undefined : { width: GRILLE_L, height: GRILLE_H }}
+        onPointerDown={(e) => {
+          depart.current = { x: e.clientX, y: e.clientY };
+          aGlisse.current = false;
+        }}
+        onPointerMove={(e) => {
+          const d = depart.current;
+          if (!d) return;
+          const dx = e.clientX - d.x;
+          if (!aGlisse.current && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(e.clientY - d.y)) aGlisse.current = true;
+          if (aGlisse.current) {
+            // Résistance aux bords : pas de page avant la 1re ni après la dernière.
+            const bord = (page === 0 && dx > 0) || (page === pages.length - 1 && dx < 0);
+            setGlisse(bord ? dx / 4 : dx);
+          }
+        }}
+        onPointerUp={(e) => {
+          const d = depart.current;
+          depart.current = null;
+          setGlisse(0);
+          if (!d || !aGlisse.current) return;
+          const dx = e.clientX - d.x;
+          const seuil = largeur() / 5;
+          if (dx < -seuil && page < pages.length - 1) pageAccueil.set(page + 1);
+          if (dx > seuil && page > 0) pageAccueil.set(page - 1);
+        }}
+        onPointerCancel={() => {
+          depart.current = null;
+          setGlisse(0);
+        }}
+        onClickCapture={(e) => {
+          // Après un glissé, le relâchement n'ouvre pas le widget sous le doigt.
+          if (aGlisse.current) {
+            e.stopPropagation();
+            e.preventDefault();
+            aGlisse.current = false;
+          }
+        }}
+      >
+        <div className="absolute inset-y-0 left-0 overflow-visible" style={{ width: "100%" }}>
+          <div
+            className="flex h-full"
+            style={{
+              gap: ecart,
+              transform: `translateX(calc(${-page} * (100% + ${ecart}px) + ${glisse}px))`,
+              transition: glisse ? "none" : "transform 380ms cubic-bezier(0.2, 0.8, 0.2, 1)",
+            }}
+          >
+            {pages.map((pl, k) => (
+              <div key={k} className="h-full w-full flex-none" aria-hidden={k !== page} data-testid={`page-${k + 1}`}>
+                <Page placements={pl} portrait={portrait} />
+              </div>
+            ))}
           </div>
-        );
-      })}
+        </div>
+      </div>
+      {pages.length > 1 && (
+        <div className="absolute -bottom-[31px] left-1/2 flex -translate-x-1/2" data-testid="points-pages">
+          {pages.map((_, k) => (
+            <button
+              key={k}
+              aria-label={`Page ${k + 1}`}
+              onClick={() => pageAccueil.set(k)}
+              className="flex h-[44px] w-[44px] items-center justify-center"
+            >
+              <span className={cx("h-[8px] rounded-full transition-all", k === page ? "w-[22px] bg-white" : "w-[8px] bg-white/40")} />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

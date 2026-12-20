@@ -9,6 +9,7 @@ import { appliquerConfigImportee } from "./lib/importConfig";
 import { brancherAlbum, lancerVeille, luminositeSelonHeure, quitterVeille, veilleActive, veilleReglages } from "./lib/veille";
 import { CentreControle, IndicateurVolume } from "./ui/CentreControle";
 import { Veille, useVeilleDepuisAdresse } from "./screens/Veille";
+import { pageAccueil } from "./screens/Accueil";
 import { photosFond } from "./lib/fonds";
 import { Accueil } from "./screens/Accueil";
 import { Apps } from "./screens/Apps";
@@ -89,6 +90,7 @@ export function App() {
     const off2 = on("accueil", () => {
       if (navigation.get().nuit) return;
       aller("accueil");
+      pageAccueil.set(0);
     });
     // Mode nuit demandé par le natif (recette : --ez nuit true).
     const off3 = on("nuit", (v) => activerNuit(v === true || v === "true"));
