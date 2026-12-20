@@ -41,6 +41,8 @@ async function verifier(page, nom, { ignorerTexte = false } = {}) {
       if (st.display === "none" || st.visibility === "hidden") continue;
       // Dans l'éditeur, les widgets sont des aperçus réduits : on ne les compte pas.
       if (el.closest("[data-widget]") && el.closest('[data-testid^="edition-"]')) continue;
+      // Les miniatures de la bibliothèque sont des copies réduites, non touchables et masquées des aides : on ne les compte pas.
+      if (el.closest('[aria-hidden="true"]')) continue;
       // Sous le mode nuit, seul l'écran de nuit compte.
       if (document.querySelector('[data-testid="nuit"]') && !el.closest('[data-testid="nuit"]')) continue;
       const aTexte = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
