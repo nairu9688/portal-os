@@ -191,14 +191,33 @@ export function styleSuivant() {
  */
 export function useDiaporama(n: number, secondes: number, depart = DEPART_APERCU, manuel?: "photo" | "style"): number {
   const [i, setI] = useState(depart);
+  const [, tic] = useState(0);
   const d = decalages.use();
   const geste = manuel ? d[manuel] : 0;
+  const parHorloge = manuel === "photo";
   useEffect(() => {
     if (n < 2) return;
+    if (parHorloge) {
+      // Prochain changement calé sur l'horloge : tous les styles partagent la même position dans l'album.
+      let t = 0;
+      const planifier = () => {
+        const ms = secondes * 1000;
+        t = window.setTimeout(() => {
+          tic((x) => x + 1);
+          planifier();
+        }, ms - (Date.now() % ms) + 20);
+      };
+      planifier();
+      return () => clearTimeout(t);
+    }
     const t = setInterval(() => setI((x) => (x + 1) % n), secondes * 1000);
     return () => clearInterval(t);
-  }, [n, secondes, geste]);
-  return n ? (((i + geste) % n) + n) % n : 0;
+  }, [n, secondes, geste, parHorloge]);
+  if (!n) return 0;
+  // Photos : position = temps écoulé (en tranches de `secondes`), donc l'album défile en entier
+  // avant qu'une photo revienne, même quand le style change.
+  const base = parHorloge ? Math.floor(Date.now() / (secondes * 1000)) + depart : i;
+  return (((base + geste) % n) + n) % n;
 }
 
 /** Vrai entre `debut` et `fin` (« 23:00 » → « 07:00 » passe minuit). */

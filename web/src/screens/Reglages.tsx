@@ -222,26 +222,43 @@ function ChoixFond() {
               <Ligne titre="Faire défiler mes photos" texte="Une photo différente à intervalle régulier">
                 <Interrupteur label="Faire défiler mes photos" actif={r.fond === "photos"} onChange={(v) => maj({ fond: v ? "photos" : "photo:" + photos[0] })} />
               </Ligne>
-              {r.fond === "photos" && (
-                <Ligne titre="Changer de photo toutes les">
-                  <Segments
-                    options={[
-                      { valeur: "5", libelle: "5 min" },
-                      { valeur: "10", libelle: "10 min" },
-                      { valeur: "30", libelle: "30 min" },
-                      { valeur: "60", libelle: "1 h" },
-                    ]}
-                    valeur={String(r.diaporamaMinutes)}
-                    onChange={(v) => maj({ diaporamaMinutes: Number(v) })}
-                  />
-                </Ligne>
-              )}
+
             </>
           )}
           {photos.length > 0 && <span className="texte-3 text-[17px]">En portrait, le cadre photo fait défiler ces photos.</span>}
         </>
       )}
 
+      {(r.fond === "photos" || r.fond === "album") && (
+        <Ligne titre="Changer de photo toutes les" texte="Mes photos et album iCloud en diaporama">
+          <Segments
+            taille="compact"
+            options={[
+              { valeur: "0.5", libelle: "30 s" },
+              { valeur: "1", libelle: "1 min" },
+              { valeur: "5", libelle: "5 min" },
+              { valeur: "10", libelle: "10 min" },
+              { valeur: "30", libelle: "30 min" },
+              { valeur: "60", libelle: "1 h" },
+            ]}
+            valeur={String(r.diaporamaMinutes)}
+            onChange={(v) => maj({ diaporamaMinutes: Number(v) })}
+          />
+        </Ligne>
+      )}
+      <Ligne titre="Flou du fond" texte="Adoucit la photo derrière les widgets">
+        <Segments
+          taille="compact"
+          options={[
+            { valeur: "aucun", libelle: "Aucun" },
+            { valeur: "leger", libelle: "Léger" },
+            { valeur: "moyen", libelle: "Moyen" },
+            { valeur: "fort", libelle: "Fort" },
+          ]}
+          valeur={r.flouFond}
+          onChange={(flouFond) => maj({ flouFond })}
+        />
+      </Ligne>
       <Ligne titre="Voile de lisibilité" texte="Assombrit le fond pour que le texte reste lisible">
         <Segments
           options={[

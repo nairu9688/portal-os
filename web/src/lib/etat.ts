@@ -9,6 +9,8 @@ export interface Reglages {
   theme: Theme;
   /** Voir lib/fonds.ts : image fournie, couleur, dégradé, photo ou diaporama. */
   fond: string;
+  /** Flou appliqué au fond d'écran. */
+  flouFond: "aucun" | "leger" | "moyen" | "fort";
   /** Voile sombre sur le fond, pour la lisibilité. */
   voileFond: "auto" | "aucun" | "leger" | "fort";
   /** Durée d'affichage de chaque photo en mode alterné, en minutes. */
@@ -16,6 +18,8 @@ export interface Reglages {
   /** Dernière couleur personnalisée choisie. */
   couleurPerso: string;
   prenom: string;
+  /** Vue de l'agenda. */
+  agendaVue: "jour" | "3jours" | "semaine";
   /** Capsules en verre autour des barres du haut et du bas. */
   barresVerre: boolean;
   /** Onglets de la barre du bas (Accueil est toujours là). */
@@ -57,12 +61,14 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   theme: "verre",
   fond: "auto",
   voileFond: "auto",
+  flouFond: "aucun",
   diaporamaMinutes: 10,
   couleurPerso: "#4A5D8C",
   prenom: "Naïm",
   horloge: { style: "theme", infos: "date" },
   onglets: ["agenda", "brief", "prepa", "watch", "apps"],
   barresVerre: true,
+  agendaVue: "3jours",
   ville: { nom: "Versailles", lat: 48.8049, lon: 2.1204 },
   decalageParoles: 0,
   favoris: ["com.apple.android.music", "com.netflix.mediaclient", "io.github.jqssun.airplay"],

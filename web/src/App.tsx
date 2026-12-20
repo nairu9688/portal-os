@@ -113,7 +113,12 @@ export function App() {
         style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}
         data-testid="scene"
       >
-        <Fond fond={fondEffectif} theme={r.theme} voile={r.voileFond} minutes={r.diaporamaMinutes} />
+        <div
+          className="absolute inset-0"
+          style={r.flouFond === "aucun" ? undefined : { filter: `blur(${{ leger: 6, moyen: 14, fort: 28 }[r.flouFond]}px)`, transform: "scale(1.08)" }}
+        >
+          <Fond fond={fondEffectif} theme={r.theme} voile={r.voileFond} minutes={r.diaporamaMinutes} />
+        </div>
         {scene.portrait && r.portrait !== "interface" ? (
           <Portrait />
         ) : nav.modifier && nav.ecran === "accueil" && !scene.portrait ? (

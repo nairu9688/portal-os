@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { bridge } from "./bridge";
 import { epreuves, reglages, taches } from "./etat";
 import { memoire, uid } from "./store";
@@ -188,4 +189,41 @@ export function useTaches(): {
     supprimer: (id) => taches.set((l) => l.filter((x) => x.id !== id)),
     ajouter: async (titre) => taches.set((l) => [{ id: uid(), titre, faite: false }, ...l]),
   };
+}
+
+/* ---------- Agenda sur plusieurs jours (vues 3 jours et semaine) ---------- */
+
+/** Les agendas iCal bruts, téléchargés une fois pour toutes les vues (15 min). */
+function useIcalBruts() {
+  const { icalUrl } = reglages.use().sources;
+  return useRessource<string[] | null>(
+    `ical-brut:${icalUrl}`,
+    async () => {
+      const adresses = adressesIcal(icalUrl);
+      if (!adresses.length) return null;
+      const reponses = await Promise.all(adresses.map((u) => bridge.http(u).catch(() => null)));
+      const corps = reponses.filter((r) => r && r.status === 200).map((r) => r!.body);
+      if (!corps.length) throw new Error("Agenda inaccessible");
+      return corps;
+    },
+    15 * 60000,
+  );
+}
+
+/** Évènements de `nbJours` jours à partir de `debut` (minuit), tous agendas fusionnés. */
+export function useAgendaPeriode(debut: Date, nbJours: number) {
+  const bruts = useIcalBruts();
+  const fin = new Date(debut.getFullYear(), debut.getMonth(), debut.getDate() + nbJours);
+  const cle = `${debut.toDateString()}:${nbJours}`;
+  const evenements = useMemo(() => {
+    if (bruts.data === null) {
+      // Pas d'agenda réglé : l'exemple, seulement s'il tombe dans la période.
+      return agendaExemple().filter((e) => e.debut >= debut && e.debut < fin);
+    }
+    if (!bruts.data) return [];
+    const liste = bruts.data.flatMap((texte, k) => lireIcs(texte, debut, fin).map((e) => ({ ...e, id: `${k}-${e.id}` })));
+    return liste.sort((a, b) => a.debut.getTime() - b.debut.getTime());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bruts.data, cle]);
+  return { evenements, exemple: bruts.data === null, erreur: bruts.erreur, chargement: bruts.data === undefined && !bruts.erreur };
 }
