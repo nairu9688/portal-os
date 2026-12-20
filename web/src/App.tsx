@@ -94,7 +94,8 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = r.theme;
     document.documentElement.dataset.leger = String(r.effetsAlleges);
-  }, [r.theme, r.effetsAlleges]);
+    document.documentElement.dataset.barres = r.barresVerre ? "verre" : "nues";
+  }, [r.theme, r.effetsAlleges, r.barresVerre]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#1b2230]">

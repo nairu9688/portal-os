@@ -271,6 +271,9 @@ function Apparence() {
       <Ligne titre="Prénom" texte="Pour la salutation de l'horloge">
         <input className="champ !w-[260px]" value={r.prenom} onChange={(e) => maj({ prenom: e.target.value })} />
       </Ligne>
+      <Ligne titre="Contour en verre des barres" texte="Capsules autour des barres du haut et du bas. Désactivé : les boutons flottent directement sur le fond">
+        <Interrupteur label="Contour en verre des barres" actif={r.barresVerre} onChange={(v) => maj({ barresVerre: v })} />
+      </Ligne>
       <Ligne titre="Effets allégés" texte="Coupe les flous si l'interface rame sur le Portal">
         <Interrupteur label="Effets allégés" actif={r.effetsAlleges} onChange={(v) => maj({ effetsAlleges: v })} />
       </Ligne>

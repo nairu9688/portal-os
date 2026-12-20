@@ -260,3 +260,18 @@ select {
 /* Écran de veille, mode Pellicule : la bande défile en boucle (elle contient deux fois les photos). */
 @keyframes pellicule { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .pellicule { animation: pellicule linear infinite; }
+
+/* Réglage « Contour en verre des barres » désactivé : barres du haut et du bas sans capsule.
+   L'onglet actif garde sa pastille blanche ; une ombre légère garde le texte lisible sur les photos. */
+[data-barres="nues"] [data-testid="barre-haut"] .capsule,
+[data-barres="nues"] [data-testid="barre-bas"] .capsule {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-barres="nues"] [data-testid="barre-haut"],
+[data-barres="nues"] [data-testid="barre-bas"] {
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+}

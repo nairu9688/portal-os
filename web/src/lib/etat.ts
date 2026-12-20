@@ -16,6 +16,8 @@ export interface Reglages {
   /** Dernière couleur personnalisée choisie. */
   couleurPerso: string;
   prenom: string;
+  /** Capsules en verre autour des barres du haut et du bas. */
+  barresVerre: boolean;
   /** Onglets de la barre du bas (Accueil est toujours là). */
   onglets: Ecran[];
   /** Widget horloge : style des chiffres et ligne d'infos à côté de la salutation. */
@@ -57,6 +59,7 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   prenom: "Naïm",
   horloge: { style: "theme", infos: "date" },
   onglets: ["agenda", "brief", "prepa", "watch", "apps"],
+  barresVerre: true,
   ville: { nom: "Versailles", lat: 48.8049, lon: 2.1204 },
   decalageParoles: 0,
   favoris: ["com.apple.android.music", "com.netflix.mediaclient", "io.github.jqssun.airplay"],
