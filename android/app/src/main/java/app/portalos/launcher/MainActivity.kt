@@ -138,6 +138,11 @@ class MainActivity : Activity() {
         }
         intent.getStringExtra("ecran")?.let { EvenementsWeb.emettre("ecran", it) }
         if (intent.hasExtra("nuit")) EvenementsWeb.emettre("nuit", intent.getBooleanExtra("nuit", false).toString())
+        // Version de débogage seulement : exécuter du JavaScript depuis le Mac (adb shell am start … --es js "…"),
+        // pour tester sans toucher l'écran. Le résultat est écrit dans le journal (étiquette PortalOS-JS).
+        if (isDebuggable() && intent.hasExtra("js")) {
+            webView.evaluateJavascript(intent.getStringExtra("js") ?: "") { Log.i("PortalOS-JS", it ?: "null") }
+        }
         if (intent.hasCategory(Intent.CATEGORY_HOME) && dejaAuPremierPlan) EvenementsWeb.emettre("accueil", "{}")
     }
 

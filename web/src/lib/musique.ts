@@ -85,7 +85,8 @@ export async function trouverPlaylist(nom: string, paquet = APPLE_MUSIC): Promis
   while (niveau.length) {
     const suivant: { id: string; profondeur: number }[] = [];
     for (const n of niveau) {
-      const enfants = await parcourir(n.id, paquet).catch(() => []);
+      // À la racine, un refus d'Apple Music remonte tel quel (sinon on croirait la playlist absente).
+      const enfants = n.profondeur === 0 ? await parcourir(n.id, paquet) : await parcourir(n.id, paquet).catch(() => []);
       for (const e of enfants) {
         if (vus.has(e.id)) continue;
         vus.add(e.id);
@@ -103,11 +104,24 @@ export async function trouverPlaylist(nom: string, paquet = APPLE_MUSIC): Promis
 
 /** Lance une playlist de la bibliothèque, en aléatoire par défaut. */
 export async function jouerPlaylist(nom: string, aleatoire = true, paquet = APPLE_MUSIC): Promise<{ ok: boolean; message: string }> {
-  const p = await trouverPlaylist(nom, paquet);
+  let p: ElementBibliotheque | null;
+  try {
+    p = await trouverPlaylist(nom, paquet);
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
   if (!p) return { ok: false, message: `Playlist « ${nom} » introuvable dans la bibliothèque` };
   bridge.musiqueJouer(paquet, p.id, aleatoire);
   return { ok: true, message: `${p.titre}${aleatoire ? " en aléatoire" : ""}` };
 }
+
+/** Retient l'élément de bibliothèque choisi à la main pour une playlist. */
+export function retenirPlaylist(nom: string, mediaId: string) {
+  trouvees.set((t) => ({ ...t, [normaliser(nom)]: mediaId }));
+}
+
+// Pour les tests sur l'appareil (lancés depuis le Mac par ADB).
+(window as unknown as Record<string, unknown>).__musique = { parcourir, trouverPlaylist, jouerPlaylist };
 
 /** Le raccourci qui correspond à une demande (« mets ma musique de vieux »…), s'il y en a un. */
 export function raccourciPour(demande: string): RaccourciMusique | undefined {

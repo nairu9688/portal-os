@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ImagePlus, Pipette, Plus, Trash2 } from "lucide-react";
 import { bridge, estSurAppareil } from "../lib/bridge";
-import { raccourcisMusique, type RaccourciMusique } from "../lib/musique";
+import { parcourir, raccourcisMusique, retenirPlaylist, type ElementBibliotheque, type RaccourciMusique } from "../lib/musique";
 import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, pagesAccueil, reglages, souvenirs, type Reglages as R } from "../lib/etat";
 import { invaliderRessource } from "../lib/ressource";
 import { useMaintenant } from "../lib/horloge";
@@ -560,6 +560,7 @@ function Assistant() {
   const ias: IA[] = ["claude", "gemini", "muse"];
   const va = r.assistant;
   const raccourcis = raccourcisMusique.use();
+  const [choixPour, setChoixPour] = useState<number | null>(null);
   const majRaccourci = (i: number, p: Partial<RaccourciMusique>) => raccourcisMusique.set((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const majVa = (p: Partial<R["assistant"]>) => maj({ assistant: { ...va, ...p } });
   return (
@@ -606,8 +607,21 @@ function Assistant() {
         <div key={m.id} className="flex gap-3 border-b border-white/10 py-3">
           <input className="champ max-w-[220px]" value={m.playlist} placeholder="Playlist Apple Music" onChange={(e) => majRaccourci(i, { playlist: e.target.value, nom: e.target.value })} spellCheck={false} />
           <input className="champ" value={m.phrases.join(", ")} placeholder="Phrases : mets ma musique, …" onChange={(e) => majRaccourci(i, { phrases: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />
+          <Bouton variante={choixPour === i ? "plein" : "creux"} onClick={() => setChoixPour(choixPour === i ? null : i)}>
+            Choisir
+          </Bouton>
         </div>
       ))}
+      {choixPour !== null && (
+        <ExplorateurMusique
+          titre={`Choisis la playlist pour « ${raccourcis[choixPour].nom} »`}
+          onChoisir={(e) => {
+            retenirPlaylist(e.titre, e.id);
+            majRaccourci(choixPour, { playlist: e.titre, nom: e.titre });
+            setChoixPour(null);
+          }}
+        />
+      )}
       <p className="pb-2 pt-6 text-[22px] font-semibold">Ouvrir une autre IA</p>
       <Ligne titre="IA par défaut">
         <Segments options={ias.map((i) => ({ valeur: i, libelle: r.ia[i].nom }))} valeur={r.iaParDefaut} onChange={(iaParDefaut) => maj({ iaParDefaut })} />
@@ -628,6 +642,56 @@ function Assistant() {
         La demande tapée dans le widget s'ouvre dans l'app ou le site de l'IA choisie, préremplie : tu l'envoies toi-même.
       </p>
     </>
+  );
+}
+
+/** Parcourt la bibliothèque Apple Music (dossiers, playlists) pour choisir une playlist. */
+function ExplorateurMusique({ titre, onChoisir }: { titre: string; onChoisir: (e: ElementBibliotheque) => void }) {
+  const [chemin, setChemin] = useState<{ id: string; titre: string }[]>([{ id: "", titre: "Apple Music" }]);
+  const [elements, setElements] = useState<ElementBibliotheque[] | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const courant = chemin[chemin.length - 1];
+  useEffect(() => {
+    setElements(null);
+    setErreur(null);
+    parcourir(courant.id)
+      .then(setElements)
+      .catch((e) => setErreur(e instanceof Error ? e.message : String(e)));
+  }, [courant.id]);
+  return (
+    <div className="creux my-3 flex flex-col gap-2 rounded-[22px] p-4" data-testid="explorateur-musique">
+      <span className="text-[20px] font-semibold">{titre}</span>
+      <div className="flex flex-wrap items-center gap-2">
+        {chemin.map((c, i) => (
+          <button key={c.id + i} className="appui min-h-[48px] rounded-full px-4 text-[17px] font-semibold texte-2" onClick={() => setChemin(chemin.slice(0, i + 1))}>
+            {c.titre} {i < chemin.length - 1 ? "›" : ""}
+          </button>
+        ))}
+      </div>
+      {erreur && <p className="text-[18px] text-[#FCA5A5]">{erreur}</p>}
+      {!elements && !erreur && <p className="texte-2 text-[18px]">Chargement…</p>}
+      {elements?.length === 0 && <p className="texte-2 text-[18px]">Dossier vide.</p>}
+      <div className="flex max-h-[420px] flex-col gap-1 overflow-y-auto">
+        {elements?.map((e) => (
+          <div key={e.id} className="flex min-h-[56px] items-center gap-3 border-b border-white/10">
+            <button
+              disabled={!e.parcourable}
+              className="appui flex min-h-[56px] min-w-0 grow flex-col justify-center text-left"
+              onClick={() => setChemin([...chemin, { id: e.id, titre: e.titre }])}
+            >
+              <span className="truncate text-[19px] font-semibold">{e.titre || "(sans titre)"}</span>
+              {e.sousTitre && <span className="texte-2 truncate text-[17px]">{e.sousTitre}</span>}
+            </button>
+            {e.parcourable && <span className="texte-2 text-[17px]">Ouvrir ›</span>}
+            {e.jouable && (
+              <Bouton variante="plein" onClick={() => onChoisir(e)}>
+                Choisir
+              </Bouton>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

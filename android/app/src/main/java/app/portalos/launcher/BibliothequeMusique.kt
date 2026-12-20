@@ -37,6 +37,7 @@ object BibliothequeMusique {
             var nav: MediaBrowser? = null
             nav = MediaBrowser(ctx.applicationContext, composant, object : MediaBrowser.ConnectionCallback() {
                 override fun onConnected() {
+                    Log.i(TAG, "Connecté à $paquet, racine = ${nav?.root}")
                     navigateur = nav
                     paquetConnecte = paquet
                     suite(nav)
@@ -62,6 +63,7 @@ object BibliothequeMusique {
             val noeud = parent.ifBlank { nav.root }
             nav.subscribe(noeud, object : MediaBrowser.SubscriptionCallback() {
                 override fun onChildrenLoaded(parentId: String, enfants: MutableList<MediaBrowser.MediaItem>) {
+                    Log.i(TAG, "Nœud « $parentId » : ${enfants.size} éléments : " + enfants.take(12).joinToString { "${it.description.title} [${if (it.isBrowsable) "dossier" else ""}${if (it.isPlayable) "jouable" else ""}]" })
                     val liste = JSONArray()
                     enfants.forEach {
                         liste.put(
@@ -78,6 +80,7 @@ object BibliothequeMusique {
                 }
 
                 override fun onError(parentId: String) {
+                    Log.w(TAG, "Nœud « $parentId » illisible")
                     EvenementsWeb.emettre("musique-liste", JSONObject().put("demande", demande).put("erreur", "noeud").toString())
                 }
             })
