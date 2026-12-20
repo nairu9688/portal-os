@@ -9,6 +9,8 @@ export type WidgetKind =
   | "agenda"
   | "assistant"
   | "daily-brief"
+  | "daily-brief-en"
+  | "daily-brief-es"
   | "taches"
   | "anki"
   | "musique"

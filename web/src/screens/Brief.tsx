@@ -165,30 +165,68 @@ export function LecteurSujet({
 /* ------------------------------------------------------------------ */
 
 function MorningBrief({ edition, ouvrir }: { edition: Edition; ouvrir: (id: string) => void }) {
+  const tous = sujets(edition);
+  const photoDeInfo = (id?: string) => {
+    const s = id ? tous.find((x) => x.id === id) : undefined;
+    return s ? photoDe(s) : undefined;
+  };
+  const une = photoDeInfo(edition.morningBrief[0]?.storyId) ?? tous.map(photoDe).find(Boolean);
   return (
     <div className="defile h-full pr-2" data-testid="morning-brief">
-      <Etiquette accent>
-        {MORNING[edition.lang]} · {edition.morningBrief.length} infos
-      </Etiquette>
-      <h2 className="mt-2 text-[40px] font-semibold leading-[46px] tracking-[-0.01em]">{edition.headline}</h2>
-      <ol className="mt-5 flex flex-col">
-        {edition.morningBrief.map((m, i) => (
-          <li key={i} className="border-t border-white/15 first:border-t-0">
-            <button
-              className="appui flex w-full gap-5 rounded-[18px] px-2 py-4 text-left"
-              onClick={() => m.storyId && ouvrir(m.storyId)}
-              disabled={!m.storyId}
-            >
-              <span className="w-[32px] flex-none text-[19px] font-semibold leading-[32px] text-[#A9BCFF]">{String(i + 1).padStart(2, "0")}</span>
-              <span className="flex flex-col gap-1">
-                <span className="text-[22px] leading-[32px]">
-                  <span className="font-semibold">{m.lead}</span> <span className="texte-2">{m.text}</span>
+      {une && (
+        <figure className="relative mb-6 overflow-hidden rounded-[24px]">
+          <img
+            src={une.src}
+            alt=""
+            className="h-[240px] w-full object-cover"
+            onError={(ev) => ((ev.currentTarget.parentElement as HTMLElement).style.display = "none")}
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+          <div className="absolute bottom-4 left-5 right-5 flex flex-col gap-1">
+            <Etiquette className="!text-white/85">
+              {MORNING[edition.lang]} · {edition.morningBrief.length} infos
+            </Etiquette>
+            <h2 className="text-[36px] font-semibold leading-[42px] tracking-[-0.01em] text-white drop-shadow">{edition.headline}</h2>
+          </div>
+        </figure>
+      )}
+      {!une && (
+        <>
+          <Etiquette accent>
+            {MORNING[edition.lang]} · {edition.morningBrief.length} infos
+          </Etiquette>
+          <h2 className="mt-2 text-[40px] font-semibold leading-[46px] tracking-[-0.01em]">{edition.headline}</h2>
+        </>
+      )}
+      <ol className="mt-2 flex flex-col">
+        {edition.morningBrief.map((m, i) => {
+          const vignette = photoDeInfo(m.storyId);
+          return (
+            <li key={i} className="border-t border-white/15 first:border-t-0">
+              <button
+                className="appui flex w-full items-start gap-5 rounded-[18px] px-2 py-4 text-left"
+                onClick={() => m.storyId && ouvrir(m.storyId)}
+                disabled={!m.storyId}
+              >
+                <span className="w-[32px] flex-none text-[19px] font-semibold leading-[32px] text-[#A9BCFF]">{String(i + 1).padStart(2, "0")}</span>
+                <span className="flex min-w-0 grow flex-col gap-1">
+                  <span className="text-[22px] leading-[32px]">
+                    <span className="font-semibold">{m.lead}</span> <span className="texte-2">{m.text}</span>
+                  </span>
+                  {m.rubric && <Etiquette>{m.rubric}</Etiquette>}
                 </span>
-                {m.rubric && <Etiquette>{m.rubric}</Etiquette>}
-              </span>
-            </button>
-          </li>
-        ))}
+                {vignette && (
+                  <img
+                    src={vignette.src}
+                    alt=""
+                    className="mt-1 h-[96px] w-[128px] flex-none rounded-[16px] object-cover"
+                    onError={(ev) => (ev.currentTarget.style.display = "none")}
+                  />
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ol>
     </div>
   );

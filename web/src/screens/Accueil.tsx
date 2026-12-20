@@ -415,7 +415,10 @@ function Bibliotheque({
 
   return (
     <aside className="panneau my-5 mr-5 flex min-w-0 grow flex-col gap-4 p-5" data-testid="bibliotheque">
-      <h2 className="text-[28px] font-bold leading-[34px]">Widgets</h2>
+      <div className="flex flex-col">
+        <h2 className="text-[28px] font-bold leading-[34px]">Widgets</h2>
+        <span className="texte-2 text-[17px] leading-[22px]">Touche un widget pour l'aperçu, glisse-le pour l'ajouter</span>
+      </div>
       <label className="creux flex min-h-[56px] items-center gap-3 rounded-full px-5">
         <Search size={22} className="texte-2" />
         <input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Rechercher un widget" className="min-w-0 grow bg-transparent text-[19px] outline-none placeholder:text-white/55" />
@@ -431,7 +434,7 @@ function Bibliotheque({
           </button>
         ))}
       </div>
-      <div className="defile -mx-1 flex flex-col gap-2 px-1 pb-2">
+      <div className="defile -mx-1 flex min-h-0 grow flex-col gap-2 px-1 pb-2">
         {liste.map((w) => {
           const deja = presents.has(w.kind);
           return (
@@ -454,7 +457,7 @@ function Bibliotheque({
               <div className="flex min-w-0 grow flex-col">
                 <span className="truncate text-[20px] font-semibold leading-[26px]">{w.nom}</span>
                 <span className="texte-2 text-[17px] leading-[22px]">
-                  {w.tailles.map((t) => INITIALE_TAILLE[t]).join(" · ")} · Touche pour l'aperçu
+                  {w.tailles.map((t) => INITIALE_TAILLE[t]).join(" · ")}
                 </span>
               </div>
               <button

@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { Categorie, Ecran, Taille, WidgetKind } from "../lib/types";
 import type { WidgetProps } from "./types";
-import { Assistant, DailyBrief, Horloge, Meteo } from "./infos";
+import { Assistant, DailyBrief, DailyBriefEn, DailyBriefEs, Horloge, Meteo } from "./infos";
 import { Agenda, Anki, CompteARebours, Pomodoro, Taches } from "./prepa";
 import { Espanol, Musique } from "./medias";
 import { Prise, Routines } from "./maison";
@@ -29,7 +29,9 @@ export const REGISTRE: Record<WidgetKind, DefinitionWidget> = {
   meteo: { kind: "meteo", nom: "Météo", categorie: "Infos", tailles: ["petit", "moyen", "grand"], composant: Meteo, couleur: "#3B82F6", sigle: "M" },
   agenda: { kind: "agenda", nom: "Agenda du jour", categorie: "Prépa", tailles: ["moyen", "grand"], composant: Agenda, ecran: "agenda", couleur: "#0EA5E9", sigle: "A" },
   assistant: { kind: "assistant", nom: "Assistant", categorie: "Infos", tailles: ["moyen", "grand"], composant: Assistant, couleur: "#D97757", sigle: "IA" },
-  "daily-brief": { kind: "daily-brief", nom: "Daily Brief", categorie: "Infos", tailles: ["petit", "moyen", "grand"], composant: DailyBrief, ecran: "brief", couleur: "#F29A4A", sigle: "B" },
+  "daily-brief": { kind: "daily-brief", nom: "Daily Brief · Français", categorie: "Infos", tailles: ["petit", "moyen", "grand"], composant: DailyBrief, ecran: "brief", couleur: "#F29A4A", sigle: "FR" },
+  "daily-brief-en": { kind: "daily-brief-en", nom: "Daily Brief · English", categorie: "Infos", tailles: ["petit", "moyen", "grand"], composant: DailyBriefEn, ecran: "brief", couleur: "#16A34A", sigle: "EN" },
+  "daily-brief-es": { kind: "daily-brief-es", nom: "Daily Brief · Español", categorie: "Infos", tailles: ["petit", "moyen", "grand"], composant: DailyBriefEs, ecran: "brief", couleur: "#CA8A04", sigle: "ES" },
   taches: { kind: "taches", nom: "Google Tasks", categorie: "Prépa", tailles: ["petit", "moyen", "grand"], composant: Taches, ecran: "agenda", couleur: "#34A86B", sigle: "T" },
   anki: { kind: "anki", nom: "Révisions Anki", categorie: "Prépa", tailles: ["petit", "moyen"], composant: Anki, ecran: "prepa", fond: "anki", couleur: "#7B68EE", sigle: "A" },
   postits: { kind: "postits", nom: "Post-it", categorie: "Prépa", tailles: ["petit", "moyen", "grand"], composant: PostIts, ecran: "prepa", couleur: "#E8B930", sigle: "PI" },

@@ -6,7 +6,7 @@ import { useMaintenant } from "../lib/horloge";
 import { dateLongue, heure, heure2, salutation, JOURS } from "../lib/temps";
 import { familleMeteo, libelleMeteo, useMeteo, type FamilleMeteo } from "../lib/meteo";
 import { useAnki, useAgenda } from "../lib/sources";
-import { photoDe, sujets, useEdition } from "../lib/dailyBrief";
+import { photoDe, sujets, useEdition, type Edition, type LangueBrief } from "../lib/dailyBrief";
 import { envoyer, resumeDuJour } from "../lib/assistant";
 import { cx, Exemple, Segments } from "../ui/base";
 import { Cadran } from "../ui/Cadran";
@@ -179,58 +179,82 @@ export function Meteo({ taille }: WidgetProps) {
 
 /* ---------------- Daily Brief ---------------- */
 
-export function DailyBrief({ taille }: WidgetProps) {
-  const { data } = useEdition("fr");
-  const { data: en } = useEdition(taille === "grand" ? "en" : "fr");
-  const { data: es } = useEdition(taille === "grand" ? "es" : "fr");
+const SIGLE_LANGUE: Record<LangueBrief, string> = { fr: "FR", en: "EN", es: "ES" };
+
+/** Photo d'une info du Morning Brief : celle de son article, sinon la première de l'édition. */
+function photoMatin(e: Edition, storyId?: string) {
+  const tous = sujets(e);
+  const s = storyId ? tous.find((x) => x.id === storyId) : undefined;
+  return (s && photoDe(s)) ?? tous.map(photoDe).find(Boolean);
+}
+
+/** Widget Daily Brief dans une langue : le Morning Brief, avec photo. */
+function BriefWidget({ taille, langue }: WidgetProps & { langue: LangueBrief }) {
+  const { data } = useEdition(langue);
   if (!data) return <span className="texte-2">Chargement…</span>;
-  const edition = new Date(data.generatedAt);
-  const tous = sujets(data);
-  const une = tous[0];
-  const photo = tous.map(photoDe).find(Boolean);
+  const matin = data.morningBrief;
+  const photo = photoMatin(data, matin[0]?.storyId);
+  const fondPhoto = photo ? `linear-gradient(180deg, rgba(0,0,0,0.05), rgba(0,0,0,0.75)), center / cover url("${photo.src}")` : "linear-gradient(135deg, rgba(27,42,92,0.95), rgba(60,80,140,0.7))";
+  const pastille = (
+    <span className="flex items-center gap-2">
+      <Exemple visible={data.exemple} />
+      <span className="rounded-full bg-white px-3 text-[17px] font-bold leading-[26px] text-encre">{SIGLE_LANGUE[langue]}</span>
+    </span>
+  );
+
   if (taille === "petit")
     return (
-      <div className="flex h-full flex-col justify-between">
-        <span className="texte-2 titre-widget">Daily Brief</span>
-        <span className="line-clamp-4 text-[22px] font-bold leading-[28px]">{data.headline}</span>
-        <span className="texte-2 text-[17px]">
-          {data.morningBrief.length} infos · {heure(edition)}
-        </span>
+      <div className="-m-6 flex h-[calc(100%+48px)] flex-col justify-between p-6 text-white" style={{ background: fondPhoto }}>
+        <div className="flex items-center justify-between">
+          <span className="titre-widget text-white/85">Daily Brief</span>
+          <span className="rounded-full bg-white px-3 text-[17px] font-bold leading-[26px] text-encre">{SIGLE_LANGUE[langue]}</span>
+        </div>
+        <span className="line-clamp-4 text-[22px] font-bold leading-[28px] drop-shadow">{data.headline}</span>
       </div>
     );
+
   if (taille === "moyen")
     return (
-      <div className="flex h-full flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <span className="texte-2 titre-widget">Daily Brief</span>
-          <div className="flex gap-2">
-            <Exemple visible={data.exemple} />
-            <span className="rounded-full bg-white px-3 text-[17px] font-bold leading-[26px] text-encre">FR</span>
+      <div className="flex h-full gap-5">
+        <div className="w-[200px] flex-none rounded-[22px]" style={{ background: fondPhoto }} />
+        <div className="flex min-w-0 grow flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="texte-2 titre-widget">Daily Brief</span>
+            {pastille}
           </div>
+          {matin.slice(0, 3).map((m, i) => (
+            <span key={i} className="line-clamp-2 text-[18px] leading-[24px]">
+              <span className="font-bold">{m.lead}</span> <span className="texte-2">{m.text}</span>
+            </span>
+          ))}
         </div>
-        {data.morningBrief.slice(0, 3).map((m, i) => (
-          <span key={i} className={cx("line-clamp-1 text-[21px] leading-[28px]", i === 0 ? "font-bold" : "font-semibold texte-2")}>
-            {m.lead} {i === 0 ? m.text : ""}
-          </span>
-        ))}
       </div>
     );
+
   return (
-    <div className="flex h-full flex-col gap-4">
-      <span className="texte-2 titre-widget">Daily Brief · édition de {heure(edition)}</span>
-      <div
-        className="h-[150px] flex-none rounded-[24px] bg-cover bg-center"
-        style={{ background: photo ? `center / cover url(${photo.src})` : "linear-gradient(135deg, rgba(27,42,92,0.9), rgba(60,80,140,0.6))" }}
-      />
-      <span className="line-clamp-2 text-[26px] font-bold leading-[32px]">{data.headline}</span>
-      <span className="texte-2 line-clamp-3 text-[20px] leading-[28px]">{data.morningBrief[0]?.text ?? une?.summary}</span>
-      <div className="mt-auto flex flex-col gap-2 text-[19px] font-semibold">
-        {en && en.lang === "en" && <span className="line-clamp-1">EN · {en.headline}</span>}
-        {es && es.lang === "es" && <span className="line-clamp-1">ES · {es.headline}</span>}
+    <div className="flex h-full flex-col gap-3">
+      <div className="relative h-[220px] flex-none overflow-hidden rounded-[24px] p-4" style={{ background: fondPhoto }}>
+        <span className="absolute right-4 top-4">{pastille}</span>
+        <span className="absolute bottom-3 left-4 right-4 line-clamp-2 text-[24px] font-bold leading-[29px] text-white drop-shadow">{data.headline}</span>
       </div>
+      <span className="texte-2 titre-widget">Morning Brief · {heure(new Date(data.generatedAt))}</span>
+      <ol className="flex min-h-0 flex-col gap-2">
+        {matin.slice(0, 5).map((m, i) => (
+          <li key={i} className="flex gap-3">
+            <span className="w-[26px] flex-none text-[17px] font-semibold leading-[25px] text-[#A9BCFF]">{String(i + 1).padStart(2, "0")}</span>
+            <span className="line-clamp-2 text-[18px] leading-[25px]">
+              <span className="font-bold">{m.lead}</span> <span className="texte-2">{m.text}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
+
+export const DailyBrief = (p: WidgetProps) => <BriefWidget {...p} langue="fr" />;
+export const DailyBriefEn = (p: WidgetProps) => <BriefWidget {...p} langue="en" />;
+export const DailyBriefEs = (p: WidgetProps) => <BriefWidget {...p} langue="es" />;
 
 /* ---------------- Assistant ---------------- */
 
