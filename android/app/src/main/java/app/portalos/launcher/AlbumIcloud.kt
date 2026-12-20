@@ -111,6 +111,11 @@ object AlbumIcloud {
                 runCatching { convertir(telecharger(p.url), fichier) }.onFailure { Log.w(TAG, "Photo ignorée ${p.id}", it) }
                 if (n % 5 == 0) emettre("veille-sync", JSONObject().put("fait", n + 1).put("total", photos.size))
             }
+            // Liste mise à jour au fil de l'eau : une synchro interrompue laisse quand même toutes les photos déjà prêtes.
+            if (n > 0 && n % 20 == 0 && sortie.length() > 0) {
+                index(ctx).writeText(sortie.toString())
+                emettre("veille-photos", sortie.toString())
+            }
             if (fichier.exists()) {
                 val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeFile(fichier.path, o)
