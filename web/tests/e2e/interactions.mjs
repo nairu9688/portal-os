@@ -29,7 +29,7 @@ await etape("ouvrir le mode Modifier", async () => {
 });
 
 await etape("grille pleine : ajouter un widget affiche un message", async () => {
-  await page.getByRole("button", { name: "Ajouter Daily Brief" }).click();
+  await page.getByRole("button", { name: "Ajouter Daily Brief · Français" }).click();
   await page.getByText("Plus de place").waitFor();
 });
 
@@ -40,7 +40,7 @@ await etape("retirer la météo", async () => {
 });
 
 await etape("ajouter le Daily Brief à la place libérée", async () => {
-  await page.getByRole("button", { name: "Ajouter Daily Brief" }).click();
+  await page.getByRole("button", { name: "Ajouter Daily Brief · Français" }).click();
   const d = await disposition();
   const b = d.find((p) => p.kind === "daily-brief");
   assert.deepEqual([b.col, b.row, b.taille], [3, 0, "petit"]);
