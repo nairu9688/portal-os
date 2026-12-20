@@ -17,3 +17,11 @@ describe("Prépa", () => {
     expect(prochainesEpreuves(liste, new Date(2026, 11, 18, 15)).map((x) => x.id)).toEqual(["a", "b"]);
   });
 });
+
+describe("plusieurs agendas iCal", () => {
+  it("sépare les adresses et convertit webcal", async () => {
+    const { adressesIcal } = await import("./sources");
+    expect(adressesIcal("https://a/x.ics  webcal://b/y.ics\nhttps://c/z.ics")).toEqual(["https://a/x.ics", "https://b/y.ics", "https://c/z.ics"]);
+    expect(adressesIcal("  ")).toEqual([]);
+  });
+});

@@ -48,6 +48,8 @@ class MainActivity : Activity() {
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            // Photos de l'album iCloud, converties en JPEG dans files/veille/.
+            .addPathHandler("/veille/", WebViewAssetLoader.InternalStoragePathHandler(this, AlbumIcloud.dossier(this)))
             .build()
 
         bridge = PortalBridge(this)

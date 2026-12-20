@@ -1,10 +1,12 @@
 import { bridge } from "./bridge";
-import { epreuves, reglages } from "./etat";
+import { epreuves, reglages, taches } from "./etat";
+import { memoire, uid } from "./store";
 import { lireIcs } from "./ics";
 import { useRessource } from "./ressource";
 import type { Epreuve, Evenement } from "./types";
 import { agendaExemple, ANKI_EXEMPLE } from "../data/exemple";
 import { BRIEF_EXEMPLE, type Brief } from "../data/brief";
+import { ajouterDevoir, devoirFait, epreuvesDepuisPP, usePlanningPlus } from "./planningPlus";
 
 /* ---------- Agenda ---------- */
 
@@ -13,18 +15,30 @@ function bornesDuJour(d: Date): [Date, Date] {
   return [debut, new Date(debut.getTime() + 86400000)];
 }
 
-/** Agenda du jour : adresse iCal si elle est réglée, sinon exemple. */
+/** Les adresses iCal réglées (plusieurs agendas possibles, séparés par des espaces ou des retours à la ligne). */
+export function adressesIcal(texte: string): string[] {
+  return texte
+    .split(/\s+/)
+    .map((u) => u.trim().replace(/^webcal:/, "https:"))
+    .filter((u) => /^https?:\/\//.test(u));
+}
+
+/** Agenda du jour : tous les agendas iCal réglés, fusionnés et triés ; sinon exemple. */
 export function useAgenda(jour = new Date()) {
   const { icalUrl } = reglages.use().sources;
   const cleJour = jour.toDateString();
   const r = useRessource<{ evenements: Evenement[]; exemple: boolean }>(
     `agenda:${icalUrl}:${cleJour}`,
     async () => {
-      if (!icalUrl) return { evenements: agendaExemple(), exemple: true };
-      const rep = await bridge.http(icalUrl.replace(/^webcal:/, "https:"));
-      if (rep.status !== 200) throw new Error("Agenda inaccessible (" + rep.status + ")");
+      const adresses = adressesIcal(icalUrl);
+      if (!adresses.length) return { evenements: agendaExemple(), exemple: true };
       const [debut, fin] = bornesDuJour(jour);
-      return { evenements: lireIcs(rep.body, debut, fin), exemple: false };
+      const reponses = await Promise.all(adresses.map((u) => bridge.http(u).catch(() => null)));
+      const lus = reponses.filter((rep) => rep && rep.status === 200);
+      if (!lus.length) throw new Error("Agenda inaccessible");
+      const evenements = lus.flatMap((rep, k) => lireIcs(rep!.body, debut, fin).map((e) => ({ ...e, id: `${k}-${e.id}` })));
+      evenements.sort((a, b) => a.debut.getTime() - b.debut.getTime());
+      return { evenements, exemple: false };
     },
     15 * 60000,
   );
@@ -44,8 +58,16 @@ export function prochainesEpreuves(liste: Epreuve[], maintenant = new Date()): E
     .sort((a, b) => dateEpreuve(a).getTime() - dateEpreuve(b).getTime());
 }
 
+/** Épreuves : celles de Planning Plus s'il est réglé, sinon la liste saisie dans Prépa. */
+export function useEpreuves(): { liste: Epreuve[]; source: "planning-plus" | "local" } {
+  const locales = epreuves.use();
+  const pp = usePlanningPlus();
+  if (pp.data) return { liste: epreuvesDepuisPP(pp.data), source: "planning-plus" };
+  return { liste: locales, source: "local" };
+}
+
 export function useProchaineEpreuve(filtre?: (e: Epreuve) => boolean) {
-  const liste = epreuves.use();
+  const { liste } = useEpreuves();
   return prochainesEpreuves(filtre ? liste.filter(filtre) : liste)[0];
 }
 
@@ -113,4 +135,57 @@ export function useBrief() {
     },
     30 * 60000,
   );
+}
+
+/* ---------- Tâches : devoirs Planning Plus (Google Tasks) ou liste locale ---------- */
+
+export interface TacheAffichee {
+  id: string;
+  titre: string;
+  faite: boolean;
+  detail?: string;
+  couleur?: string | null;
+}
+
+const faitesPP = memoire<string[]>([]);
+
+export function useTaches(): {
+  liste: TacheAffichee[];
+  source: "planning-plus" | "local";
+  basculer: (id: string) => void;
+  supprimer?: (id: string) => void;
+  ajouter: (titre: string) => Promise<void>;
+  erreur?: string;
+} {
+  const locales = taches.use();
+  const pp = usePlanningPlus();
+  const faites = faitesPP.use();
+  if (pp.data) {
+    const liste = pp.data.homework
+      .filter((h) => h.status !== "done" && h.status !== "fait")
+      .map((h) => ({
+        id: h.id,
+        titre: h.title,
+        faite: faites.includes(h.id),
+        detail: [h.subject, h.dueLabel].filter(Boolean).join(" · "),
+        couleur: h.color,
+      }));
+    return {
+      liste,
+      source: "planning-plus",
+      basculer: (id) => {
+        if (faitesPP.get().includes(id)) return;
+        faitesPP.set((f) => [...f, id]);
+        devoirFait(id).catch(() => faitesPP.set((f) => f.filter((x) => x !== id)));
+      },
+      ajouter: ajouterDevoir,
+    };
+  }
+  return {
+    liste: locales,
+    source: "local",
+    basculer: (id) => taches.set((l) => l.map((x) => (x.id === id ? { ...x, faite: !x.faite } : x))),
+    supprimer: (id) => taches.set((l) => l.filter((x) => x.id !== id)),
+    ajouter: async (titre) => taches.set((l) => [{ id: uid(), titre, faite: false }, ...l]),
+  };
 }

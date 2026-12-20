@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
 import { Check, Pause, Play, RotateCcw } from "lucide-react";
 import type { WidgetProps } from "./types";
-import { epreuves, taches } from "../lib/etat";
 import { useMaintenant } from "../lib/horloge";
 import { dureeTexte, heure2, jourRelatif, restant } from "../lib/temps";
-import { dateEpreuve, prochainesEpreuves, useAgenda, useAnki } from "../lib/sources";
+import { dateEpreuve, prochainesEpreuves, useAgenda, useAnki, useEpreuves, useTaches } from "../lib/sources";
 import { useMinuteur, minuteur } from "../lib/pomodoro";
 import { ouvrir } from "../lib/apps";
 import { ANKIDROID } from "../data/apps";
@@ -25,7 +24,7 @@ export function nomEpreuve(e: Epreuve) {
 
 export function CompteARebours({ taille }: WidgetProps) {
   const maintenant = useMaintenant();
-  const liste = prochainesEpreuves(epreuves.use(), maintenant);
+  const liste = prochainesEpreuves(useEpreuves().liste, maintenant);
   const e = liste[0];
   if (!e)
     return (
@@ -128,8 +127,9 @@ function heure(d: Date) {
 /* ---------------- Tâches ---------------- */
 
 export function Taches({ taille, apercu }: WidgetProps) {
-  const liste = taches.use();
-  const restantes = liste.filter((t) => !t.faite);
+  const t = useTaches();
+  const liste = t.liste;
+  const restantes = liste.filter((x) => !x.faite);
   if (taille === "petit")
     return (
       <div className="flex h-full flex-col justify-between">
@@ -142,20 +142,20 @@ export function Taches({ taille, apercu }: WidgetProps) {
     <div className="flex h-full flex-col gap-2">
       <span className="texte-2 titre-widget mb-1">Tâches</span>
       <div className="defile flex flex-col">
-        {[...restantes, ...liste.filter((t) => t.faite)].slice(0, taille === "grand" ? 10 : 4).map((t) => (
+        {[...restantes, ...liste.filter((x) => x.faite)].slice(0, taille === "grand" ? 10 : 4).map((x) => (
           <button
-            key={t.id}
+            key={x.id}
             disabled={apercu}
             onClick={(e) => {
               e.stopPropagation();
-              taches.set((l) => l.map((x) => (x.id === t.id ? { ...x, faite: !x.faite } : x)));
+              t.basculer(x.id);
             }}
             className="flex min-h-[48px] items-center gap-4 text-left"
           >
-            <span className={cx("flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full border-2", t.faite ? "border-[#4A8CFF] bg-[#4A8CFF]" : "border-white/80")}>
-              {t.faite && <Check size={16} strokeWidth={3} />}
+            <span className={cx("flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full border-2", x.faite ? "border-[#4A8CFF] bg-[#4A8CFF]" : "border-white/80")}>
+              {x.faite && <Check size={16} strokeWidth={3} />}
             </span>
-            <span className={cx("truncate text-[21px] font-medium", t.faite && "texte-3 line-through")}>{t.titre}</span>
+            <span className={cx("truncate text-[21px] font-medium", x.faite && "texte-3 line-through")}>{x.titre}</span>
           </button>
         ))}
       </div>

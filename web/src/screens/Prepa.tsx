@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { epreuves } from "../lib/etat";
-import { dateEpreuve, prochainesEpreuves } from "../lib/sources";
+import { dateEpreuve, prochainesEpreuves, useEpreuves } from "../lib/sources";
 import { useMaintenant } from "../lib/horloge";
 import { dureeTexte, heure2, jourRelatif, majuscule, restant } from "../lib/temps";
 import { uid } from "../lib/store";
@@ -59,18 +59,21 @@ function demainHuitHeures() {
 
 export function Prepa() {
   const maintenant = useMaintenant();
-  const liste = prochainesEpreuves(epreuves.use(), maintenant);
+  const { liste: toutes, source } = useEpreuves();
+  const liste = prochainesEpreuves(toutes, maintenant);
   const [edition, setEdition] = useState<Epreuve | "nouvelle" | null>(null);
 
   return (
     <div className="flex h-full flex-col gap-5">
       <EnTete
         titre="Prépa"
-        sousTitre="DS, khôlles, révisions et concentration"
+        sousTitre={source === "planning-plus" ? "DS et khôlles de Planning Plus, révisions et concentration" : "DS, khôlles, révisions et concentration"}
         actions={
-          <Bouton icone={<Plus size={22} />} onClick={() => setEdition("nouvelle")} testId="ajouter-epreuve">
-            Ajouter une épreuve
-          </Bouton>
+          source === "local" ? (
+            <Bouton icone={<Plus size={22} />} onClick={() => setEdition("nouvelle")} testId="ajouter-epreuve">
+              Ajouter une épreuve
+            </Bouton>
+          ) : undefined
         }
       />
       <div className="flex min-h-0 grow gap-5 portrait:flex-col">
@@ -92,12 +95,16 @@ export function Prepa() {
                         {e.lieu ? ` · ${e.lieu}` : ""}
                       </span>
                     </div>
-                    <BoutonRond label="Modifier" taille={52} onClick={() => setEdition(e)}>
-                      <Pencil size={20} strokeWidth={1.75} />
-                    </BoutonRond>
-                    <BoutonRond label="Supprimer" taille={52} onClick={() => epreuves.set((l) => l.filter((x) => x.id !== e.id))}>
-                      <Trash2 size={20} strokeWidth={1.75} />
-                    </BoutonRond>
+                    {source === "local" && (
+                      <>
+                        <BoutonRond label="Modifier" taille={52} onClick={() => setEdition(e)}>
+                          <Pencil size={20} strokeWidth={1.75} />
+                        </BoutonRond>
+                        <BoutonRond label="Supprimer" taille={52} onClick={() => epreuves.set((l) => l.filter((x) => x.id !== e.id))}>
+                          <Trash2 size={20} strokeWidth={1.75} />
+                        </BoutonRond>
+                      </>
+                    )}
                   </div>
                 );
               })}

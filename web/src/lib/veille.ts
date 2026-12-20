@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { bridge, on } from "./bridge";
 import { photosFond, donneesPhoto } from "./fonds";
 import { memoire, persisted } from "./store";
 
@@ -54,6 +55,12 @@ export interface ReglagesVeille {
   delai: number;
   /** Adresse de l'album partagé iCloud (gardée sur l'appareil, jamais dans le code). */
   albumIcloud: string;
+  /** Dernière synchronisation de l'album (ms). */
+  derniereSync: number;
+  /** Luminosité qui suit l'heure pendant la veille. */
+  luminositeAuto: boolean;
+  /** Post-it de Planning Plus sur la veille. */
+  postIts: boolean;
 }
 
 export const veilleReglages = persisted<ReglagesVeille>("veille", {
@@ -67,6 +74,9 @@ export const veilleReglages = persisted<ReglagesVeille>("veille", {
   duree: 20,
   delai: 5,
   albumIcloud: "",
+  derniereSync: 0,
+  luminositeAuto: true,
+  postIts: true,
 });
 
 /** Choix fait en touchant les boutons musique pendant l'alternance (le temps de la veille). */
@@ -84,16 +94,71 @@ export async function chargerDemo() {
   }
 }
 
-/** Les photos disponibles : démo, puis photos importées dans les Réglages. L'album iCloud viendra du natif. */
+/* ---------- Album iCloud (synchronisé par le Portal) ---------- */
+
+export const photosAlbum = memoire<PhotoVeille[]>(bridge.photosAlbum<PhotoVeille>());
+export const etatSync = memoire<{ fait?: number; total?: number; erreur?: string; termine?: boolean } | null>(null);
+
+/** À appeler une fois : écoute la synchronisation et la relance toutes les 6 heures. */
+export function brancherAlbum() {
+  on("veille-photos", (e) => photosAlbum.set((typeof e === "string" ? JSON.parse(e) : e) as PhotoVeille[]));
+  on("veille-sync", (e) => {
+    const etat = (typeof e === "string" ? JSON.parse(e) : e) as NonNullable<ReturnType<typeof etatSync.get>>;
+    etatSync.set(etat);
+    if (etat.termine) veilleReglages.set((v) => ({ ...v, derniereSync: Date.now() }));
+  });
+  const verifier = () => {
+    const v = veilleReglages.get();
+    if (v.albumIcloud && Date.now() - v.derniereSync > 6 * 3600_000) synchroniserAlbum();
+  };
+  verifier();
+  setInterval(verifier, 30 * 60_000);
+}
+
+export function synchroniserAlbum() {
+  const { albumIcloud } = veilleReglages.get();
+  if (!albumIcloud) return;
+  etatSync.set({ fait: 0 });
+  bridge.synchroniserAlbum(albumIcloud);
+}
+
+/** Mélange stable pour la journée : un ordre différent chaque jour, sans répétition. */
+function melangeDuJour<T>(liste: T[]): T[] {
+  const graine = Math.floor(Date.now() / 86_400_000);
+  const r = [...liste];
+  let x = graine;
+  for (let i = r.length - 1; i > 0; i--) {
+    x = (x * 1103515245 + 12345) % 2147483648;
+    const j = x % (i + 1);
+    [r[i], r[j]] = [r[j], r[i]];
+  }
+  return r;
+}
+
+/** Les photos disponibles : démo (aperçus), album iCloud, sinon photos importées dans les Réglages. */
 export function usePhotosVeille(): PhotoVeille[] {
   const demo = photosDemo.use();
+  const album = photosAlbum.use();
   const ids = photosFond.use();
   return useMemo(() => {
     if (demo.length) return demo;
+    if (album.length) return melangeDuJour(album);
     return ids
       .map((id) => ({ id, url: donneesPhoto(id) ?? "", largeur: 1600, hauteur: 1000 }))
       .filter((p) => p.url);
-  }, [demo, ids]);
+  }, [demo, album, ids]);
+}
+
+/* ---------- Déclenchement : après quelques minutes sans toucher l'écran ---------- */
+
+export const veilleActive = memoire(false);
+
+export function lancerVeille() {
+  veilleActive.set(true);
+}
+
+export function quitterVeille() {
+  veilleActive.set(false);
 }
 
 export const estPortrait = (p: PhotoVeille) => p.hauteur > p.largeur * 1.05;

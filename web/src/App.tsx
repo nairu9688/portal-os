@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { on } from "./lib/bridge";
+import { bridge, on } from "./lib/bridge";
 import { activerNuit, aller, navigation, reglages, scene as sceneEtat } from "./lib/etat";
 import { brancherRoutines } from "./lib/actions";
 import type { Ecran } from "./lib/types";
 import { BarreBas, BarreHaut } from "./ui/Chrome";
 import { Fond, useFondEffectif } from "./ui/Fond";
+import { appliquerConfigImportee } from "./lib/importConfig";
+import { brancherAlbum, lancerVeille, luminositeSelonHeure, quitterVeille, veilleActive, veilleReglages } from "./lib/veille";
 import { CentreControle, IndicateurVolume } from "./ui/CentreControle";
 import { Veille, useVeilleDepuisAdresse } from "./screens/Veille";
 import { photosFond } from "./lib/fonds";
@@ -68,6 +70,8 @@ export function App() {
   useEffect(() => sceneEtat.set({ portrait: scene.portrait }), [scene.portrait]);
   const photos = photosFond.use();
   const veilleApercu = useVeilleDepuisAdresse();
+  const veilleEnCours = veilleActive.use();
+  useVeilleAutomatique();
   // Cadre photo en portrait : les photos importées défilent, quel que soit le fond choisi.
   const fondDemande = scene.portrait && r.portrait === "cadre" && photos.length > 0 ? "photos" : r.fond;
   const fondEffectif = useFondEffectif(fondDemande, r.diaporamaMinutes);
@@ -75,6 +79,11 @@ export function App() {
   useEffect(() => {
     lireAdresse();
     brancherRoutines();
+    // Configuration envoyée depuis le Mac (adresses iCal, jeton…) : au démarrage et à chaque retour.
+    appliquerConfigImportee();
+    brancherAlbum();
+    const surRetour = () => document.visibilityState === "visible" && appliquerConfigImportee();
+    document.addEventListener("visibilitychange", surRetour);
     // Le natif peut demander un écran (routine, raccourci, test de recette).
     const off1 = on("ecran", (e) => typeof e === "string" && e in ECRANS && aller(e as Ecran));
     // Bouton Accueil d'Android pressé alors qu'on est déjà dans le launcher.
@@ -88,6 +97,7 @@ export function App() {
       off1();
       off2();
       off3();
+      document.removeEventListener("visibilitychange", surRetour);
     };
   }, []);
 
@@ -104,7 +114,7 @@ export function App() {
         style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}
         data-testid="scene"
       >
-        <Fond fond={fondEffectif} theme={r.theme} voile={r.voileFond} />
+        <Fond fond={fondEffectif} theme={r.theme} voile={r.voileFond} minutes={r.diaporamaMinutes} />
         {scene.portrait && r.portrait !== "interface" ? (
           <Portrait />
         ) : nav.modifier && nav.ecran === "accueil" && !scene.portrait ? (
@@ -122,6 +132,11 @@ export function App() {
         <IndicateurVolume />
       </div>
       {nav.nuit && <Nuit />}
+      {veilleEnCours && !veilleApercu && (
+        <div className="absolute left-1/2 top-1/2 overflow-hidden" style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}>
+          <Veille onQuitter={quitterVeille} />
+        </div>
+      )}
       {veilleApercu && (
         <div className="absolute left-1/2 top-1/2 overflow-hidden" style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}>
           <Veille mode={veilleApercu} />
@@ -129,4 +144,43 @@ export function App() {
       )}
     </div>
   );
+}
+
+/**
+ * Lance l'écran de veille après `delai` minutes sans toucher l'écran (pas en mode nuit ni en édition),
+ * et règle la luminosité selon l'heure tant qu'il est affiché.
+ */
+function useVeilleAutomatique() {
+  const active = veilleActive.use();
+  useEffect(() => {
+    let dernier = Date.now();
+    const toucher = () => {
+      dernier = Date.now();
+    };
+    addEventListener("pointerdown", toucher, true);
+    addEventListener("keydown", toucher, true);
+    const t = setInterval(() => {
+      const v = veilleReglages.get();
+      const n = navigation.get();
+      if (veilleActive.get() || v.delai <= 0 || n.nuit || n.modifier) return;
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - dernier > v.delai * 60_000) lancerVeille();
+    }, 10_000);
+    return () => {
+      removeEventListener("pointerdown", toucher, true);
+      removeEventListener("keydown", toucher, true);
+      clearInterval(t);
+    };
+  }, []);
+  useEffect(() => {
+    if (!active) return;
+    const appliquer = () => veilleReglages.get().luminositeAuto && bridge.setBrightness(luminositeSelonHeure(new Date()));
+    appliquer();
+    const t = setInterval(appliquer, 60_000);
+    return () => {
+      clearInterval(t);
+      // Retour à la luminosité choisie (−1 : celle d'Android).
+      bridge.setBrightness(reglages.get().luminosite);
+    };
+  }, [active]);
 }

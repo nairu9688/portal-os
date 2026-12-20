@@ -37,7 +37,10 @@ export interface Reglages {
     icalUrl: string;
     briefUrl: string;
     ankiConnect: string;
+    /** Adresse de Planning Plus (https://…vercel.app). */
     planningPlus: string;
+    /** Jeton d'API « pp_… » : secret, seulement sur l'appareil. */
+    planningPlusJeton: string;
     priseUrlOn: string;
     priseUrlOff: string;
   };
@@ -71,7 +74,7 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
     muse: { nom: "Muse", paquet: "", url: "" },
   },
   joindreMemoire: true,
-  sources: { icalUrl: "", briefUrl: "", ankiConnect: "", planningPlus: "", priseUrlOn: "", priseUrlOff: "" },
+  sources: { icalUrl: "", briefUrl: "", ankiConnect: "", planningPlus: "", planningPlusJeton: "", priseUrlOn: "", priseUrlOff: "" },
   luminosite: -1,
   nuit: { luminosite: 0.02, horlogeSeule: true },
   orientation: "auto",

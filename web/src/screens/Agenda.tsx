@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
-import { taches } from "../lib/etat";
-import { useAgenda } from "../lib/sources";
+import { useAgenda, useTaches } from "../lib/sources";
 import { useMaintenant } from "../lib/horloge";
 import { dateLongue, heure2, jourRelatif, majuscule } from "../lib/temps";
-import { uid } from "../lib/store";
 import { BoutonRond, cx, EnTete, Exemple, Panneau } from "../ui/base";
 
 const DEBUT_H = 7;
@@ -97,19 +95,24 @@ export function Agenda() {
 }
 
 function ListeTaches() {
-  const liste = taches.use();
+  const t = useTaches();
+  const liste = t.liste;
   const [nouvelle, setNouvelle] = useState("");
+  const [erreur, setErreur] = useState("");
   const ajouter = () => {
     if (!nouvelle.trim()) return;
-    taches.set((l) => [{ id: uid(), titre: nouvelle.trim(), faite: false }, ...l]);
+    t.ajouter(nouvelle.trim()).then(
+      () => setErreur(""),
+      (e: Error) => setErreur(e.message),
+    );
     setNouvelle("");
   };
   const triees = [...liste.filter((t) => !t.faite), ...liste.filter((t) => t.faite)];
   return (
     <Panneau className="flex w-[460px] flex-none flex-col gap-3 px-6 py-5 portrait:h-[330px] portrait:w-full">
       <div className="flex items-center justify-between">
-        <span className="titre-widget">Tâches</span>
-        <Exemple />
+        <span className="titre-widget">{t.source === "planning-plus" ? "Devoirs" : "Tâches"}</span>
+        <Exemple visible={t.source === "local"} />
       </div>
       <form
         className="flex gap-2"
@@ -118,31 +121,36 @@ function ListeTaches() {
           ajouter();
         }}
       >
-        <input className="champ" placeholder="Nouvelle tâche" value={nouvelle} onChange={(e) => setNouvelle(e.target.value)} />
+        <input className="champ" placeholder={t.source === "planning-plus" ? "Nouveau devoir" : "Nouvelle tâche"} value={nouvelle} onChange={(e) => setNouvelle(e.target.value)} />
         <BoutonRond label="Ajouter la tâche" plein onClick={ajouter}>
           <Plus size={26} />
         </BoutonRond>
       </form>
       <div className="defile flex min-h-0 grow flex-col">
-        {triees.map((t) => (
-          <div key={t.id} className="flex min-h-[60px] items-center gap-4 border-b border-white/10">
-            <button
-              aria-label={t.faite ? "Marquer à faire" : "Marquer comme faite"}
-              onClick={() => taches.set((l) => l.map((x) => (x.id === t.id ? { ...x, faite: !x.faite } : x)))}
-              className="cible flex items-center justify-center"
-            >
-              <span className={cx("flex h-[30px] w-[30px] items-center justify-center rounded-full border-2", t.faite ? "border-[#4A8CFF] bg-[#4A8CFF]" : "border-white/80")}>
-                {t.faite && <Check size={18} strokeWidth={3} />}
+        {triees.map((x) => (
+          <div key={x.id} className="flex min-h-[60px] items-center gap-4 border-b border-white/10">
+            <button aria-label={x.faite ? "Marquer à faire" : "Marquer comme faite"} onClick={() => t.basculer(x.id)} className="cible flex items-center justify-center">
+              <span className={cx("flex h-[30px] w-[30px] items-center justify-center rounded-full border-2", x.faite ? "border-[#4A8CFF] bg-[#4A8CFF]" : "border-white/80")}>
+                {x.faite && <Check size={18} strokeWidth={3} />}
               </span>
             </button>
-            <span className={cx("grow text-[21px] font-medium", t.faite && "texte-3 line-through")}>{t.titre}</span>
-            <button aria-label="Supprimer" className="cible texte-3 flex items-center justify-center" onClick={() => taches.set((l) => l.filter((x) => x.id !== t.id))}>
-              <Trash2 size={22} strokeWidth={1.75} />
-            </button>
+            <span className="flex min-w-0 grow flex-col">
+              <span className={cx("text-[21px] font-medium", x.faite && "texte-3 line-through")}>{x.titre}</span>
+              {x.detail && <span className="texte-2 truncate text-[17px]">{x.detail}</span>}
+            </span>
+            {t.supprimer && (
+              <button aria-label="Supprimer" className="cible texte-3 flex items-center justify-center" onClick={() => t.supprimer!(x.id)}>
+                <Trash2 size={22} strokeWidth={1.75} />
+              </button>
+            )}
           </div>
         ))}
+        {!triees.length && <p className="texte-2 py-4 text-[20px]">{t.source === "planning-plus" ? "Aucun devoir à faire" : "Aucune tâche"}</p>}
       </div>
-      <p className="texte-3 text-[17px] leading-[22px]">Tâches locales pour l'instant. La synchro Google Tasks arrive en phase 3.</p>
+      {erreur && <p className="text-[17px] text-[#FFB4A8]">{erreur}</p>}
+      <p className="texte-3 text-[17px] leading-[22px]">
+        {t.source === "planning-plus" ? "Devoirs de Planning Plus, synchronisés avec Google Tasks." : "Tâches locales. Règle Planning Plus pour voir tes devoirs et Google Tasks."}
+      </p>
     </Panneau>
   );
 }

@@ -216,6 +216,28 @@ class PortalBridge(private val activity: Activity) {
         prefs.edit().putString(key, value).apply()
     }
 
+    /**
+     * Configuration déposée par le Mac (fichier files/import-config.json, écrit avec
+     * `adb exec-in run-as app.portalos.launcher …`) : seul ADB peut l'écrire. Lue une fois, puis supprimée.
+     * Sert à envoyer les secrets (adresses iCal, jeton Planning Plus) sans les taper ni les commiter.
+     */
+    @JavascriptInterface
+    fun takeImportConfig(): String? {
+        val f = java.io.File(activity.filesDir, "import-config.json")
+        if (!f.exists()) return null
+        return runCatching { f.readText() }.getOrNull().also { f.delete() }
+    }
+
+    /* ---------------- Écran de veille : album iCloud ---------------- */
+
+    /** Lance la synchronisation de l'album partagé (en arrière-plan ; évènements « veille-sync » et « veille-photos »). */
+    @JavascriptInterface
+    fun syncAlbum(lien: String) = AlbumIcloud.synchroniser(activity, lien)
+
+    /** Photos de l'album déjà sur le Portal (JSON). */
+    @JavascriptInterface
+    fun getAlbumPhotos(): String = AlbumIcloud.liste(activity)
+
     /** Tous les réglages de Portal OS (hors photos), pour la sauvegarde. */
     @JavascriptInterface
     fun exportStorage(): String = JSONObject().apply {

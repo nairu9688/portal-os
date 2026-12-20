@@ -62,6 +62,9 @@ interface NativeRaw {
   storageSet(key: string, value: string): void;
   storageRemove(key: string): void;
   exportStorage(): string;
+  takeImportConfig(): string | null;
+  syncAlbum(lien: string): void;
+  getAlbumPhotos(): string;
   importStorage(json: string): boolean;
   saveDownload(nom: string, contenu: string): boolean;
   setBrightness(value: number): void;
@@ -242,6 +245,9 @@ const simulation: NativeRaw = {
   storageGet: (k) => localStorage.getItem("portal:" + k),
   storageSet: (k, v) => localStorage.setItem("portal:" + k, v),
   storageRemove: (k) => localStorage.removeItem("portal:" + k),
+  takeImportConfig: () => null,
+  syncAlbum: (l) => console.info("[simulation] album", l),
+  getAlbumPhotos: () => "[]",
   exportStorage: () =>
     JSON.stringify(
       Object.fromEntries(
@@ -332,6 +338,11 @@ export const bridge = {
   storageGet: (key: string): string | null => n.storageGet(key),
   storageSet: (key: string, value: string) => n.storageSet(key, value),
   storageRemove: (key: string) => n.storageRemove(key),
+  /** Album iCloud de la veille : synchronisation (arrière-plan) et photos déjà sur le Portal. */
+  synchroniserAlbum: (lien: string) => n.syncAlbum?.(lien),
+  photosAlbum: <T>(): T[] => parse<T[]>(n.getAlbumPhotos?.() ?? "[]", []),
+  /** Configuration déposée par le Mac via ADB (lue une seule fois). */
+  configImportee: (): string | null => n.takeImportConfig?.() ?? null,
   /** Tous les réglages (JSON), pour la sauvegarde. */
   exporterReglages: (): string => n.exportStorage?.() ?? "{}",
   importerReglages: (json: string): boolean => n.importStorage?.(json) ?? false,

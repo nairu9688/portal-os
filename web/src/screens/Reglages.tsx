@@ -5,6 +5,7 @@ import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, reglages, souvenirs
 import { invaliderRessource } from "../lib/ressource";
 import { useMaintenant } from "../lib/horloge";
 import { INFOS_HORLOGE, STYLES_HORLOGE, STYLES_RONDS, styleValide } from "../lib/horloges";
+import { etatSync, lancerVeille, MODES_VEILLE, photosAlbum, synchroniserAlbum, veilleReglages } from "../lib/veille";
 import { Cadran } from "../ui/Cadran";
 import { ONGLETS_POSSIBLES } from "../ui/Chrome";
 import { uid } from "../lib/store";
@@ -12,10 +13,11 @@ import type { IA } from "../lib/types";
 import { Bouton, BoutonRond, cx, EnTete, Interrupteur, Panneau, Segments } from "../ui/base";
 import { COULEURS, DEGRADES, IMAGES, importerPhoto, MAX_PHOTOS, photosFond, styleFond, supprimerPhoto } from "../lib/fonds";
 
-type Section = "apparence" | "accueil" | "sources" | "assistant" | "memoire" | "ecran" | "appareil";
+type Section = "apparence" | "veille" | "accueil" | "sources" | "assistant" | "memoire" | "ecran" | "appareil";
 
 const SECTIONS: { id: Section; nom: string }[] = [
   { id: "apparence", nom: "Thème et fond" },
+  { id: "veille", nom: "Écran de veille" },
   { id: "accueil", nom: "Accueil et routines" },
   { id: "sources", nom: "Comptes et sources" },
   { id: "assistant", nom: "Assistant" },
@@ -40,7 +42,7 @@ function Ligne({ titre, texte, children }: { titre: string; texte?: string; chil
   );
 }
 
-function ChampSource({ titre, texte, cle, placeholder }: { titre: string; texte: string; cle: keyof R["sources"]; placeholder: string }) {
+function ChampSource({ titre, texte, cle, placeholder, secret }: { titre: string; texte: string; cle: keyof R["sources"]; placeholder: string; secret?: boolean }) {
   const r = reglages.use();
   const [valeur, setValeur] = useState(r.sources[cle]);
   const modifie = valeur !== r.sources[cle];
@@ -49,7 +51,7 @@ function ChampSource({ titre, texte, cle, placeholder }: { titre: string; texte:
       <span className="text-[21px] font-semibold">{titre}</span>
       <span className="texte-2 text-[18px] leading-[24px]">{texte}</span>
       <div className="flex gap-3">
-        <input className="champ" value={valeur} placeholder={placeholder} onChange={(e) => setValeur(e.target.value)} spellCheck={false} />
+        <input className="champ" type={secret ? "password" : "text"} value={valeur} placeholder={placeholder} onChange={(e) => setValeur(e.target.value)} spellCheck={false} />
         <Bouton
           variante={modifie ? "plein" : "creux"}
           disabled={!modifie}
@@ -170,6 +172,9 @@ function ChoixFond() {
 
       {onglet === "photos" && (
         <>
+          <Ligne titre="Album iCloud en diaporama" texte="Les photos de l'album de l'écran de veille, une toutes les quelques minutes">
+            <Interrupteur label="Album iCloud en diaporama" actif={r.fond === "album"} onChange={(v) => maj({ fond: v ? "album" : "auto" })} />
+          </Ligne>
           <div className="flex flex-wrap gap-4">
             {photos.map((id, i) => (
               <div key={id} className="relative">
@@ -315,6 +320,116 @@ function ChoixHorloge() {
   );
 }
 
+function ReglagesVeille() {
+  const v = veilleReglages.use();
+  const sync = etatSync.use();
+  const album = photosAlbum.use();
+  const [lien, setLien] = useState(v.albumIcloud);
+  const majV = (p: Partial<typeof v>) => veilleReglages.set((x) => ({ ...x, ...p }));
+  const etat = sync?.erreur
+    ? `Erreur : ${sync.erreur}`
+    : sync && !sync.termine
+      ? `Synchronisation… ${sync.fait ?? 0}${sync.total ? ` / ${sync.total}` : ""} photos`
+      : album.length
+        ? `${album.length} photos sur le Portal${v.derniereSync ? ` · mis à jour ${new Date(v.derniereSync).toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" })}` : ""}`
+        : "Aucune photo pour l'instant";
+  return (
+    <>
+      <div className="flex flex-col gap-3 border-b border-white/10 py-4">
+        <span className="text-[21px] font-semibold">Style</span>
+        <div className="flex flex-wrap gap-2">
+          {MODES_VEILLE.filter((m) => m.id !== "musique" && m.id !== "nuit").map((m) => (
+            <button
+              key={m.id}
+              aria-pressed={v.mode === m.id}
+              onClick={() => majV({ mode: m.id })}
+              className={cx("appui min-h-[56px] rounded-full px-5 text-[18px] font-semibold", v.mode === m.id ? "bg-white text-encre" : "creux")}
+              data-testid={`mode-veille-${m.id}`}
+            >
+              {m.nom}
+            </button>
+          ))}
+        </div>
+        <span className="texte-2 text-[18px]">{MODES_VEILLE.find((m) => m.id === v.mode)?.description}</span>
+        <div className="flex gap-3">
+          <Bouton onClick={() => lancerVeille()} testId="lancer-veille">
+            Lancer maintenant
+          </Bouton>
+        </div>
+      </div>
+      <Ligne titre="Se lance après" texte="Sans toucher l'écran, sur Portal OS">
+        <Segments
+          taille="compact"
+          options={[
+            { valeur: "0", libelle: "Jamais" },
+            { valeur: "2", libelle: "2 min" },
+            { valeur: "5", libelle: "5 min" },
+            { valeur: "10", libelle: "10 min" },
+            { valeur: "30", libelle: "30 min" },
+          ]}
+          valeur={String(v.delai)}
+          onChange={(x) => majV({ delai: Number(x) })}
+        />
+      </Ligne>
+      <Ligne titre="Durée de chaque style" texte="Avec « Tout alterner »">
+        <Segments
+          taille="compact"
+          options={[
+            { valeur: "15", libelle: "15 s" },
+            { valeur: "30", libelle: "30 s" },
+            { valeur: "60", libelle: "1 min" },
+            { valeur: "180", libelle: "3 min" },
+          ]}
+          valeur={String(v.dureeStyle)}
+          onChange={(x) => majV({ dureeStyle: Number(x) })}
+        />
+      </Ligne>
+      <Ligne titre="Durée de chaque photo">
+        <Segments
+          taille="compact"
+          options={[
+            { valeur: "10", libelle: "10 s" },
+            { valeur: "20", libelle: "20 s" },
+            { valeur: "40", libelle: "40 s" },
+          ]}
+          valeur={String(v.duree)}
+          onChange={(x) => majV({ duree: Number(x) })}
+        />
+      </Ligne>
+      <Ligne titre="Nuit de 23 h à 6 h" texte="Fond noir, heure, météo et planning du jour">
+        <Interrupteur label="Nuit automatique" actif={v.nuitAuto} onChange={(x) => majV({ nuitAuto: x })} />
+      </Ligne>
+      <Ligne titre="Musique quand ça joue" texte="Pour les styles autres que Galerie et Tout alterner">
+        <Interrupteur label="Musique automatique" actif={v.musiqueAuto} onChange={(x) => majV({ musiqueAuto: x })} />
+      </Ligne>
+      <Ligne titre="Luminosité selon l'heure" texte="Pleine en journée, plus douce le soir, très basse la nuit">
+        <Interrupteur label="Luminosité selon l'heure" actif={v.luminositeAuto} onChange={(x) => majV({ luminositeAuto: x })} />
+      </Ligne>
+      <Ligne titre="Photos masquées (invités)" texte="Aussi dans le centre de contrôle">
+        <Interrupteur label="Photos masquées" actif={v.photosMasquees} onChange={(x) => majV({ photosMasquees: x })} />
+      </Ligne>
+      <div className="flex flex-col gap-2 py-4">
+        <span className="text-[21px] font-semibold">Album partagé iCloud</span>
+        <span className="texte-2 text-[18px] leading-[24px]">Lien public de l'album (Photos sur iPhone, album, Site web public). Le Portal télécharge les photos, les convertit et retire les données GPS.</span>
+        <div className="flex gap-3">
+          <input className="champ" type="password" value={lien} placeholder="https://photos.icloud.com/shared/album/…" onChange={(e) => setLien(e.target.value)} spellCheck={false} />
+          <Bouton
+            variante={lien !== v.albumIcloud ? "plein" : "creux"}
+            onClick={() => {
+              majV({ albumIcloud: lien.trim(), derniereSync: 0 });
+              setTimeout(synchroniserAlbum, 0);
+            }}
+            testId="synchroniser-album"
+          >
+            Synchroniser
+          </Bouton>
+        </div>
+        <span className="texte-3 text-[17px]">{etat}</span>
+      </div>
+    </>
+  );
+}
+
 function ChoixOnglets() {
   const r = reglages.use();
   return (
@@ -376,13 +491,15 @@ function Sources() {
     <>
       <ChampSource
         titre="Google Agenda (adresse iCal secrète)"
-        texte="Dans Google Agenda sur ordinateur : Paramètres, ton agenda, « Adresse secrète au format iCal ». Pas besoin de services Google sur le Portal."
+        texte="Dans Google Agenda sur ordinateur : Paramètres, ton agenda, « Adresse secrète au format iCal ». Plusieurs agendas : sépare les adresses par un espace."
         cle="icalUrl"
         placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
+        secret
       />
       <ChampSource titre="Daily Brief" texte="Adresse d'un fichier JSON au format décrit dans docs/sources.md." cle="briefUrl" placeholder="https://…/brief.json" />
       <ChampSource titre="AnkiConnect" texte="Anki ouvert sur le PC, avec le module AnkiConnect, sur le même Wi-Fi." cle="ankiConnect" placeholder="http://192.168.1.20:8765" />
-      <ChampSource titre="Planning Plus" texte="Adresse de l'API ou du serveur MCP, à confirmer." cle="planningPlus" placeholder="https://…" />
+      <ChampSource titre="Planning Plus" texte="Adresse de ton Planning Plus : DS, khôlles et devoirs (synchronisés avec Google Tasks)." cle="planningPlus" placeholder="https://planning-plus….vercel.app" />
+      <ChampSource titre="Jeton Planning Plus" texte="Planning Plus, Réglages, Tokens API (« pp_… »). Reste sur le Portal." cle="planningPlusJeton" placeholder="pp_…" secret />
       <ChampSource titre="Prise connectée : allumer" texte="Adresse appelée en POST (webhook Home Assistant, Shelly…)." cle="priseUrlOn" placeholder="http://…/on" />
       <ChampSource titre="Prise connectée : éteindre" texte="Adresse appelée en POST." cle="priseUrlOff" placeholder="http://…/off" />
       <Ligne titre="Google Tasks" texte="Connexion OAuth à faire en phase 3 (voir docs/sources.md)." />
@@ -630,18 +747,18 @@ function Appareil() {
 
 export function Reglages() {
   const [section, setSection] = useState<Section>("apparence");
-  const contenu = { apparence: <Apparence />, accueil: <Accueil />, sources: <Sources />, assistant: <Assistant />, memoire: <Memoire />, ecran: <Ecran />, appareil: <Appareil /> }[section];
+  const contenu = { apparence: <Apparence />, veille: <ReglagesVeille />, accueil: <Accueil />, sources: <Sources />, assistant: <Assistant />, memoire: <Memoire />, ecran: <Ecran />, appareil: <Appareil /> }[section];
   return (
     <div className="flex h-full flex-col gap-5">
       <EnTete titre="Réglages" />
       <div className="flex min-h-0 grow gap-5 portrait:flex-col">
-        <Panneau className="flex w-[340px] flex-none flex-col gap-1 p-3 portrait:w-full portrait:flex-row portrait:flex-wrap">
+        <Panneau className="defile flex w-[340px] flex-none flex-col gap-1 p-3 portrait:w-full portrait:flex-row portrait:flex-wrap">
           {SECTIONS.map((s) => (
             <button
               key={s.id}
               onClick={() => setSection(s.id)}
               data-testid={`section-${s.id}`}
-              className={cx("appui min-h-[60px] rounded-[20px] px-5 text-left text-[20px] font-semibold portrait:min-h-[56px] portrait:px-4 portrait:text-[18px]", section === s.id ? "bg-white text-encre" : "")}
+              className={cx("appui min-h-[56px] flex-none rounded-[20px] px-5 text-left text-[20px] font-semibold portrait:min-h-[56px] portrait:px-4 portrait:text-[18px]", section === s.id ? "bg-white text-encre" : "")}
             >
               {s.nom}
             </button>
