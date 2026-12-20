@@ -8,6 +8,7 @@ import { Fond, useFondEffectif } from "./ui/Fond";
 import { appliquerConfigImportee } from "./lib/importConfig";
 import { lecteurTve } from "./lib/rtve";
 import { AvisVpn, LecteurTve } from "./ui/LecteurTve";
+import { AssistantPleinEcran, SonnerieMinuteurs } from "./ui/AssistantPleinEcran";
 import { Tve } from "./screens/Tve";
 import { brancherAlbum, lancerVeille, luminositeSelonHeure, quitterVeille, veilleActive, veilleReglages } from "./lib/veille";
 import { CentreControle, IndicateurVolume } from "./ui/CentreControle";
@@ -140,6 +141,8 @@ export function App() {
           </div>
         )}
         {!(scene.portrait && r.portrait !== "interface") && <CentreControle />}
+        <AssistantPleinEcran />
+        <SonnerieMinuteurs />
         <IndicateurVolume />
       </div>
       {nav.nuit && (

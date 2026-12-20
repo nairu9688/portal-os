@@ -66,6 +66,11 @@ interface NativeRaw {
   syncAlbum(lien: string): void;
   getAlbumPhotos(): string;
   vpnEtat?(): string;
+  assistantDemarrer?(config: string): void;
+  assistantArreter?(): void;
+  assistantOutils?(reponses: string): void;
+  assistantTexte?(texte: string): void;
+  playFromSearch?(paquet: string, recherche: string): boolean;
   vpnDemarrer?(): void;
   vpnArreter?(): void;
   importStorage(json: string): boolean;
@@ -346,6 +351,11 @@ export const bridge = {
   photosAlbum: <T>(): T[] => parse<T[]>(n.getAlbumPhotos?.() ?? "[]", []),
   vpnEtat: <T>(defaut: T): T => parse<T>(n.vpnEtat?.() ?? "null", defaut) ?? defaut,
   vpnDemarrer: () => n.vpnDemarrer?.(),
+  assistantDemarrer: (config: object) => n.assistantDemarrer?.(JSON.stringify(config)),
+  assistantArreter: () => n.assistantArreter?.(),
+  assistantOutils: (reponses: object[]) => n.assistantOutils?.(JSON.stringify(reponses)),
+  assistantTexte: (t: string) => n.assistantTexte?.(t),
+  jouerRecherche: (paquet: string, recherche: string): boolean => n.playFromSearch?.(paquet, recherche) ?? false,
   vpnArreter: () => n.vpnArreter?.(),
   /** Configuration déposée par le Mac via ADB (lue une seule fois). */
   configImportee: (): string | null => n.takeImportConfig?.() ?? null,

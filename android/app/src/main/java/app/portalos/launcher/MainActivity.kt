@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.os.Build
@@ -190,6 +191,11 @@ class MainActivity : Activity() {
         choixFichier = null
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (AssistantVocal.permission(requestCode, grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)) return
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     /** Un launcher ne se ferme pas sur « retour » : on revient à l'accueil web. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
@@ -201,6 +207,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(surPaquets) }
         runCatching { unregisterReceiver(Controles.recepteur) }
+        AssistantVocal.arreter(silencieux = true)
         EvenementsWeb.detacher(webView)
         webView.destroy()
         super.onDestroy()

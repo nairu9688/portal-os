@@ -36,6 +36,18 @@ export interface Reglages {
   /** Paquets ou adresses utilisés pour chaque IA. */
   ia: Record<IA, { nom: string; paquet: string; url: string }>;
   joindreMemoire: boolean;
+  /** Assistant vocal temps réel (Gemini Live). */
+  assistant: {
+    /** Nom auquel il répond (et mot de réveil). */
+    nom: string;
+    /** Voix de Gemini Live (Aoede, Kore, Puck, Charon…). */
+    voix: string;
+    modele: string;
+    /** Couper le micro pendant qu'il parle (si l'écho le fait s'interrompre lui-même). */
+    semiDuplex: boolean;
+    /** App de musique par défaut. */
+    appMusique: string;
+  };
   /** Sources de données (vides = données d'exemple). */
   sources: {
     icalUrl: string;
@@ -47,6 +59,9 @@ export interface Reglages {
     planningPlusJeton: string;
     priseUrlOn: string;
     priseUrlOff: string;
+    /** Clés Gemini (secrets, seulement sur l'appareil) : la gratuite d'abord, la payante en secours. */
+    geminiCleGratuite: string;
+    geminiCle: string;
   };
   luminosite: number;
   nuit: { luminosite: number; horlogeSeule: boolean };
@@ -80,7 +95,8 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
     muse: { nom: "Muse", paquet: "", url: "" },
   },
   joindreMemoire: true,
-  sources: { icalUrl: "", briefUrl: "", ankiConnect: "", planningPlus: "", planningPlusJeton: "", priseUrlOn: "", priseUrlOff: "" },
+  sources: { icalUrl: "", briefUrl: "", ankiConnect: "", planningPlus: "", planningPlusJeton: "", priseUrlOn: "", priseUrlOff: "", geminiCleGratuite: "", geminiCle: "" },
+  assistant: { nom: "Gemini", voix: "Aoede", modele: "gemini-4-live", semiDuplex: false, appMusique: "com.apple.android.music" },
   luminosite: -1,
   nuit: { luminosite: 0.02, horlogeSeule: true },
   orientation: "auto",
@@ -101,6 +117,7 @@ export const reglages = persisted<Reglages>("reglages", REGLAGES_PAR_DEFAUT, (s)
   ...s,
   ia: { ...REGLAGES_PAR_DEFAUT.ia, ...(s?.ia ?? {}) },
   sources: { ...REGLAGES_PAR_DEFAUT.sources, ...(s?.sources ?? {}) },
+  assistant: { ...REGLAGES_PAR_DEFAUT.assistant, ...(s?.assistant ?? {}) },
   nuit: { ...REGLAGES_PAR_DEFAUT.nuit, ...(s?.nuit ?? {}) },
   horloge: { ...REGLAGES_PAR_DEFAUT.horloge, ...(s?.horloge ?? {}) },
 }));

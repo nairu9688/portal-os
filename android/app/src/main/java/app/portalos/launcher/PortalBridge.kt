@@ -228,6 +228,31 @@ class PortalBridge(private val activity: Activity) {
         return runCatching { f.readText() }.getOrNull().also { f.delete() }
     }
 
+    /* ---------------- Assistant vocal (Gemini Live) ---------------- */
+
+    @JavascriptInterface
+    fun assistantDemarrer(config: String) = activity.runOnUiThread { AssistantVocal.demarrer(activity, config) }
+
+    @JavascriptInterface
+    fun assistantArreter() = AssistantVocal.arreter()
+
+    @JavascriptInterface
+    fun assistantOutils(reponses: String) = AssistantVocal.reponseOutils(reponses)
+
+    @JavascriptInterface
+    fun assistantTexte(texte: String) = AssistantVocal.texte(texte)
+
+    /** Lance une recherche musicale dans une app (Apple Music…) : elle cherche et joue. */
+    @JavascriptInterface
+    fun playFromSearch(paquet: String, recherche: String): Boolean {
+        val intent = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .putExtra(android.app.SearchManager.QUERY, recherche)
+            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (paquet.isNotBlank()) intent.setPackage(paquet)
+        return tryStart(intent)
+    }
+
     /* ---------------- VPN espagnol (RTVE) ---------------- */
 
     /** État du VPN : app installée, profil présent, état de la connexion, serveur. */

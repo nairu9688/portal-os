@@ -69,6 +69,8 @@ kotlin {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
+    // WebSocket de l'assistant vocal (Gemini Live).
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
 
 /*

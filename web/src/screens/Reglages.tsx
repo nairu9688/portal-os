@@ -557,8 +557,44 @@ function Sources() {
 function Assistant() {
   const r = reglages.use();
   const ias: IA[] = ["claude", "gemini", "muse"];
+  const va = r.assistant;
+  const majVa = (p: Partial<R["assistant"]>) => maj({ assistant: { ...va, ...p } });
   return (
     <>
+      <p className="pb-2 pt-1 text-[22px] font-semibold">Assistant vocal</p>
+      <p className="texte-2 pb-2 text-[18px] leading-[26px]">
+        Conversation en temps réel avec Gemini Live : il répond à voix haute, agit sur le Portal (apps, musique, volume, minuteurs, journaux espagnols) et
+        affiche des cartes. Il s'ouvre avec le bouton de la barre du haut ou le micro du widget Assistant.
+      </p>
+      <Ligne titre="Nom" texte="Le nom auquel il répond, et plus tard le mot de réveil">
+        <input className="champ max-w-[260px]" value={va.nom} onChange={(e) => majVa({ nom: e.target.value })} spellCheck={false} />
+      </Ligne>
+      <Ligne titre="Voix">
+        <Segments
+          options={["Aoede", "Kore", "Leda", "Puck", "Charon", "Orus"].map((v) => ({ valeur: v, libelle: v }))}
+          valeur={va.voix}
+          onChange={(voix) => majVa({ voix })}
+          taille="compact"
+        />
+      </Ligne>
+      <Ligne titre="Modèle" texte="gemini-4-live par défaut ; 3.1 Flash Live répond un peu plus vite">
+        <Segments
+          options={[
+            { valeur: "gemini-4-live", libelle: "Gemini 4 Live" },
+            { valeur: "gemini-3.8-live", libelle: "3.8 Live" },
+            { valeur: "gemini-3.1-flash-live-preview", libelle: "3.1 Flash" },
+          ]}
+          valeur={va.modele}
+          onChange={(modele) => majVa({ modele })}
+          taille="compact"
+        />
+      </Ligne>
+      <Ligne titre="Micro coupé pendant qu'il parle" texte="À activer s'il se coupe lui-même en s'entendant (écho)">
+        <Interrupteur label="Micro coupé pendant qu'il parle" actif={va.semiDuplex} onChange={(semiDuplex) => majVa({ semiDuplex })} />
+      </Ligne>
+      <ChampSource titre="Clé Gemini gratuite" texte="Google AI Studio, projet sans facturation. Utilisée en premier. Reste sur le Portal." cle="geminiCleGratuite" placeholder="AQ.…" secret />
+      <ChampSource titre="Clé Gemini payante (secours)" texte="Utilisée seulement si la gratuite est épuisée ou refusée." cle="geminiCle" placeholder="AQ.…" secret />
+      <p className="pb-2 pt-6 text-[22px] font-semibold">Ouvrir une autre IA</p>
       <Ligne titre="IA par défaut">
         <Segments options={ias.map((i) => ({ valeur: i, libelle: r.ia[i].nom }))} valeur={r.iaParDefaut} onChange={(iaParDefaut) => maj({ iaParDefaut })} />
       </Ligne>
@@ -575,8 +611,7 @@ function Assistant() {
         </div>
       ))}
       <p className="texte-2 py-4 text-[18px] leading-[26px]">
-        Mode actuel : la demande est ouverte dans l'app ou le site de l'IA, préremplie, et tu l'envoies toi-même. Aucune API payante. Le mot de réveil
-        arrive en phase 6.
+        La demande tapée dans le widget s'ouvre dans l'app ou le site de l'IA choisie, préremplie : tu l'envoies toi-même.
       </p>
     </>
   );

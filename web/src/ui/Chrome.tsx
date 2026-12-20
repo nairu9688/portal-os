@@ -1,4 +1,6 @@
-import { ArrowLeftRight, Moon, Pause, Play, Settings } from "lucide-react";
+import { ArrowLeftRight, Moon, Pause, Play, Settings, Sparkles } from "lucide-react";
+import { minuteurs as minuteursEnCours, ouvrirAssistant } from "../lib/assistantLive";
+import { MinuteursActifs, minuteursFinis } from "./AssistantPleinEcran";
 import { bridge } from "../lib/bridge";
 import { activerNuit, aller, navigation, reglages, scene } from "../lib/etat";
 import { useMaintenant } from "../lib/horloge";
@@ -11,12 +13,14 @@ import { BoutonCentre } from "./CentreControle";
 
 export function BarreHaut() {
   const maintenant = useMaintenant();
-  const { theme } = reglages.use();
+  const { theme, assistant: { nom: assistantNom } } = reglages.use();
+  const minuteurs = minuteursEnCours.use();
+  const termines = minuteursFinis.use();
   const { ecran } = navigation.use();
   const { portrait } = scene.use();
   return (
     <div className="flex h-[56px] flex-none items-center justify-between px-2" data-testid="barre-haut">
-      <span className="text-[20px] font-semibold leading-[26px]">{dateLongue(maintenant)}</span>
+      {minuteurs.length || termines.length ? <MinuteursActifs /> : <span className="text-[20px] font-semibold leading-[26px]">{dateLongue(maintenant)}</span>}
       <div className="flex items-center gap-4">
         <Segments<Theme>
           options={[
@@ -35,6 +39,15 @@ export function BarreHaut() {
             Modifier
           </button>
         )}
+        <button
+          data-testid="ouvrir-assistant"
+          aria-label={`Parler à ${assistantNom}`}
+          onClick={ouvrirAssistant}
+          className="capsule appui flex h-[52px] min-w-[52px] items-center justify-center gap-2 px-5 text-[17px] font-semibold portrait:px-0"
+        >
+          <Sparkles size={20} strokeWidth={1.75} />
+          <span className="portrait:hidden">{assistantNom}</span>
+        </button>
         <button
           data-testid="interface-portal"
           aria-label="Ouvrir l'interface Portal"

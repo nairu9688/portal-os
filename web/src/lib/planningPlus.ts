@@ -169,3 +169,10 @@ export async function ajouterDevoir(titre: string) {
   if (rep.status < 200 || rep.status >= 300) throw new Error("Planning Plus inaccessible (" + rep.status + ")");
   invaliderRessource("planning-plus");
 }
+
+/** Lecture directe (hors React), pour l'assistant vocal. */
+export async function lirePlanningPlus(): Promise<PPWidget | null> {
+  const { base, jeton } = config();
+  if (!base || !jeton) return null;
+  return (await appel("/api/v1/widget?days=7")) as PPWidget;
+}

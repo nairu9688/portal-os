@@ -6,6 +6,7 @@ import { useMaintenant } from "../lib/horloge";
 import { dateLongue, heure, heure2, salutation, JOURS } from "../lib/temps";
 import { familleMeteo, libelleMeteo, useMeteo, type FamilleMeteo } from "../lib/meteo";
 import { useAnki, useAgenda } from "../lib/sources";
+import { ouvrirAssistant } from "../lib/assistantLive";
 import { photoDe, sujets, useEdition, type Edition, type LangueBrief } from "../lib/dailyBrief";
 import { envoyer, resumeDuJour } from "../lib/assistant";
 import { cx, Exemple, Segments } from "../ui/base";
@@ -312,7 +313,11 @@ export function Assistant({ taille, apercu }: WidgetProps) {
           type={question.trim() ? "submit" : "button"}
           aria-label={question.trim() ? "Envoyer" : "Parler"}
           className="appui flex h-14 w-14 flex-none items-center justify-center rounded-full bg-white text-encre"
-          onClick={() => !question.trim() && setRetour("La reconnaissance vocale arrive en phase 6. En attendant, écris ta demande.")}
+          onClick={(e) => {
+            if (question.trim()) return;
+            e.stopPropagation();
+            if (!apercu) ouvrirAssistant();
+          }}
         >
           {question.trim() ? <SendHorizontal size={24} strokeWidth={1.75} /> : <Mic size={26} strokeWidth={1.75} />}
         </button>

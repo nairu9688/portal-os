@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Assistant vocal : micro, et mode « communication » pour l'annulation d'écho. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Routines à l'heure pile (Android 12+ ; sans effet sur le Portal s'il est plus ancien). -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
