@@ -253,6 +253,15 @@ class PortalBridge(private val activity: Activity) {
         return tryStart(intent)
     }
 
+    /* ---------------- Bibliothèque de musique (Apple Music) ---------------- */
+
+    /** Parcourt la bibliothèque ; la réponse arrive dans l'évènement « musique-liste » avec le même `demande`. */
+    @JavascriptInterface
+    fun musiqueParcourir(paquet: String, parent: String, demande: String) = BibliothequeMusique.parcourir(activity, paquet, parent, demande)
+
+    @JavascriptInterface
+    fun musiqueJouer(paquet: String, mediaId: String, aleatoire: Boolean) = BibliothequeMusique.jouer(activity, paquet, mediaId, aleatoire)
+
     /* ---------------- VPN espagnol (RTVE) ---------------- */
 
     /** État du VPN : app installée, profil présent, état de la connexion, serveur. */

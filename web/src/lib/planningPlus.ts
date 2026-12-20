@@ -105,7 +105,8 @@ async function ecrire(chemin: string, corps?: object) {
 }
 
 /** Lance le chrono de travail sur une matière (le temps s'ajoute au réel de Planning Plus). */
-export const demarrerChrono = (matiere: string) => ecrire("/api/v1/focus/start", { subject: matiere });
+/** Matière facultative : sans elle, session libre. */
+export const demarrerChrono = (matiere = "") => ecrire("/api/v1/focus/start", matiere ? { subject: matiere } : {});
 export const arreterChrono = () => ecrire("/api/v1/focus/stop");
 export const ajouterPostIt = (content: string, color = "yellow") => ecrire("/api/v1/notes", { content, color });
 export const rangerPostIt = (id: string) => ecrire(`/api/v1/notes/${id}/done`);

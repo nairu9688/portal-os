@@ -146,11 +146,23 @@ class MainActivity : Activity() {
         dejaAuPremierPlan = true
         LectureEnCours.demarrer(this)
         BulleRetour.cacher(this)
+        AssistantFlottant.portalOsVisible = true
     }
 
     override fun onPause() {
         dejaAuPremierPlan = false
+        AssistantFlottant.portalOsVisible = false
         super.onPause()
+    }
+
+    /**
+     * Portal OS passe derrière une autre app (Apple Music, Netflix…) : la bulle de retour s'affiche,
+     * pour revenir d'un toucher même quand la barre du Portal est masquée. Pas quand l'écran s'éteint.
+     */
+    override fun onStop() {
+        super.onStop()
+        val ecranAllume = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive
+        if (ecranAllume && !isFinishing && !isChangingConfigurations) BulleRetour.montrer(this)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

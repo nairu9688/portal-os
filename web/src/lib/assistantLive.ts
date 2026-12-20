@@ -2,7 +2,8 @@ import { bridge, on } from "./bridge";
 import { activerNuit, aller, epreuves, reglages, souvenirs } from "./etat";
 import { lireIcs } from "./ics";
 import { chargerMeteo, libelleMeteo } from "./meteo";
-import { lirePlanningPlus } from "./planningPlus";
+import { ajouterDevoir, ajouterPostIt, arreterChrono, demarrerChrono, lirePlanningPlus, MATIERES_PP } from "./planningPlus";
+import { jouerPlaylist, raccourcisMusique, raccourciPour } from "./musique";
 import { adressesIcal, prochainesEpreuves } from "./sources";
 import { memoire } from "./store";
 import { sujets } from "./dailyBrief";
@@ -79,6 +80,14 @@ function consignes(): string {
     "Pour agir sur le Portal (ouvrir un écran ou une app, musique, volume, luminosité, minuteur, mode nuit, journaux espagnols), utilise les outils plutôt que d'expliquer comment faire.",
     "Pour l'agenda, les DS et khôlles, les devoirs, la météo ou le Daily Brief de Naïm, appelle l'outil correspondant avant de répondre. Pour l'actualité, appuie-toi sur le Daily Brief ; utilise la recherche Google seulement si elle est disponible.",
     "Quand Naïm dit merci, au revoir, c'est bon, ou qu'il n'a plus rien à demander, appelle terminer.",
+    "Ne répète jamais une réponse déjà dite. Quand tu affiches une carte, dis l'essentiel une seule fois.",
+    "Musique : Naïm écoute Apple Music. Pour une playlist à lui, appelle jouer_playlist. " +
+      raccourcisMusique
+        .get()
+        .map((m) => `« ${m.phrases.concat(m.nom).join(" », « ")} » → playlist ${m.playlist}${m.aleatoire ? " en aléatoire" : ""}`)
+        .join(" ; ") +
+      ". Pour un artiste, un titre ou un album, appelle jouer_musique.",
+    "Prépa : tu peux lancer ou arrêter une session de travail Planning Plus (chrono), ajouter un post-it ou un devoir.",
     memoire ? `Ce dont tu te souviens sur Naïm :\n${memoire}` : "",
   ]
     .filter(Boolean)
@@ -101,6 +110,11 @@ const OUTILS = [
     name: "ouvrir_app",
     description: "Ouvre une application installée sur le Portal, d'après son nom (Netflix, YouTube, Apple Music, WhatsApp, Claude…).",
     parameters: { type: "object", properties: { nom: { type: "string" } }, required: ["nom"] },
+  },
+  {
+    name: "jouer_playlist",
+    description: "Lance une playlist de la bibliothèque Apple Music de Naïm, en aléatoire par défaut (ses raccourcis sont dans les consignes).",
+    parameters: { type: "object", properties: { nom: { type: "string" }, aleatoire: { type: "boolean" } }, required: ["nom"] },
   },
   {
     name: "jouer_musique",
@@ -133,6 +147,21 @@ const OUTILS = [
       properties: { minutes: { type: "number" }, nom: { type: "string" }, annuler: { type: "boolean" } },
     },
   },
+  {
+    name: "session_travail",
+    description: "Lance ou arrête une session de travail Planning Plus (chrono). Matière facultative : " + MATIERES_PP.map((m) => m.cle).join(", ") + ".",
+    parameters: { type: "object", properties: { action: { type: "string", enum: ["lancer", "arreter"] }, matiere: { type: "string" } }, required: ["action"] },
+  },
+  {
+    name: "post_it",
+    description: "Ajoute un post-it dans Planning Plus.",
+    parameters: { type: "object", properties: { texte: { type: "string" } }, required: ["texte"] },
+  },
+  {
+    name: "devoir",
+    description: "Ajoute un devoir à faire dans Planning Plus.",
+    parameters: { type: "object", properties: { titre: { type: "string" } }, required: ["titre"] },
+  },
   { name: "mode_nuit", description: "Passe le Portal en mode nuit (écran sombre, heure et planning).", parameters: { type: "object", properties: {} } },
   {
     name: "journal_espagnol",
@@ -157,6 +186,8 @@ const OUTILS = [
   },
   {
     name: "afficher",
+    // Non bloquant : Gemini continue de parler pendant que la carte s'affiche (et ne répète pas sa réponse ensuite).
+    behavior: "NON_BLOCKING",
     description:
       "Affiche une carte visuelle à l'écran pour illustrer la réponse. type : texte (définition, explication courte), liste (points), etapes (méthode numérotée), chiffres (valeurs clés avec libellé), tableau (comparaison), citation.",
     parameters: {
@@ -235,12 +266,46 @@ async function executer(nom: string, args: Record<string, unknown>): Promise<unk
       signaler(`${app.label} ouvert`);
       return { ok, app: app.label };
     }
-    case "jouer_musique": {
-      const ok = bridge.jouerRecherche(r.assistant.appMusique, String(args.recherche ?? ""));
-      if (!ok) bridge.launchApp(r.assistant.appMusique);
-      signaler(`Musique : ${args.recherche}`);
-      return { ok, remarque: ok ? undefined : "La recherche directe n'a pas marché : l'app est ouverte." };
+    case "jouer_playlist": {
+      const nom = String(args.nom ?? "");
+      const raccourci = raccourciPour(nom);
+      const res = await jouerPlaylist(raccourci?.playlist ?? nom, typeof args.aleatoire === "boolean" ? args.aleatoire : (raccourci?.aleatoire ?? true));
+      signaler(res.ok ? `▶ ${res.message}` : res.message);
+      return res;
     }
+    case "jouer_musique": {
+      const recherche = String(args.recherche ?? "");
+      // Une playlist de la bibliothèque qui porte ce nom ? Sinon, Apple Music s'ouvre sur sa recherche.
+      const raccourci = raccourciPour(recherche);
+      const res = await jouerPlaylist(raccourci?.playlist ?? recherche, raccourci?.aleatoire ?? true);
+      if (res.ok) {
+        signaler(`▶ ${res.message}`);
+        return res;
+      }
+      const ok = bridge.jouerRecherche(r.assistant.appMusique, recherche) || bridge.openUrl(`https://music.apple.com/fr/search?term=${encodeURIComponent(recherche)}`, r.assistant.appMusique);
+      signaler(`Apple Music : ${recherche}`);
+      return { ok, remarque: "Apple Music est ouvert sur la recherche : Naïm doit toucher le résultat." };
+    }
+    case "session_travail": {
+      if (args.action === "arreter") {
+        await arreterChrono();
+        signaler("Session arrêtée");
+        return { ok: true };
+      }
+      const m = String(args.matiere ?? "").toLowerCase();
+      const matiere = MATIERES_PP.find((x) => x.cle === m || x.nom.toLowerCase() === m)?.cle ?? "";
+      await demarrerChrono(matiere);
+      signaler(`Session lancée${matiere ? " : " + matiere : ""}`);
+      return { ok: true };
+    }
+    case "post_it":
+      await ajouterPostIt(String(args.texte ?? ""));
+      signaler("Post-it ajouté");
+      return { ok: true };
+    case "devoir":
+      await ajouterDevoir(String(args.titre ?? ""));
+      signaler("Devoir ajouté");
+      return { ok: true };
     case "controle_musique": {
       const cmd = { lecture: "play", pause: "pause", suivant: "next", precedent: "previous" }[String(args.action)] as "play" | "pause" | "next" | "previous";
       return { ok: bridge.mediaCommand(cmd) };
@@ -340,12 +405,16 @@ async function executer(nom: string, args: Record<string, unknown>): Promise<unk
 /* Conversation                                                        */
 /* ------------------------------------------------------------------ */
 
-/** Ferme la conversation après un long silence, pour ne pas consommer pour rien. */
+/** Ferme la conversation après 7 secondes sans nouvelle demande, pour ne pas consommer pour rien. */
+let premierTour = true;
 function armerSilence() {
   clearTimeout(silence);
-  silence = window.setTimeout(() => {
-    if (assistant.get().phase === "ecoute") fermerAssistant();
-  }, 25000);
+  silence = window.setTimeout(
+    () => {
+      if (assistant.get().phase === "ecoute") fermerAssistant();
+    },
+    premierTour ? 10000 : 7000,
+  );
 }
 
 on("assistant", (charge) => {
@@ -367,9 +436,12 @@ on("assistant", (charge) => {
     case "tour":
     case "interrompu":
       nouveauTour = true;
+      premierTour = false;
       break;
     case "niveau":
       assistant.set((a) => ({ ...a, niveau: Number(m.micro) || 0 }));
+      // Naïm parle : le compte à rebours de fermeture repart.
+      if (Number(m.micro) > 0.03 && assistant.get().phase === "ecoute") armerSilence();
       break;
     case "cle":
       assistant.set((a) => ({ ...a, cle: "secours" }));
@@ -384,7 +456,8 @@ on("assistant", (charge) => {
           } catch (e) {
             response = { erreur: e instanceof Error ? e.message : String(e) };
           }
-          return { id: c.id, name: c.name, response: { resultat: response } };
+          // Réponse silencieuse pour la carte : sinon Gemini relit sa réponse une seconde fois.
+          return { id: c.id, name: c.name, response: { resultat: response }, ...(c.name === "afficher" ? { scheduling: "SILENT" } : {}) };
         }),
       ).then((reponses) => bridge.assistantOutils(reponses));
       break;
@@ -402,6 +475,7 @@ export function ouvrirAssistant() {
   const r = reglages.get();
   const { geminiCleGratuite, geminiCle } = r.sources;
   nouveauTour = true;
+  premierTour = true;
   assistant.set({ ...REPOS, ouvert: true, phase: "connexion" });
   if (!geminiCleGratuite && !geminiCle) {
     assistant.set((a) => ({ ...a, phase: "repos", erreur: "Aucune clé Gemini : à régler dans Réglages, Assistant." }));

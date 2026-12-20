@@ -1,0 +1,101 @@
+package app.portalos.launcher
+
+import android.content.ComponentName
+import android.content.Context
+import android.media.browse.MediaBrowser
+import android.support.v4.media.session.MediaControllerCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Bibliothèque d'Apple Music (ou d'une autre app de musique) par son service « MediaBrowser »,
+ * celui qu'utilise Android Auto : parcourir les playlists et en lancer une, en aléatoire,
+ * sans passer par l'écran de l'app.
+ */
+object BibliothequeMusique {
+    private const val TAG = "PortalOS-Musique"
+    private val principal = Handler(Looper.getMainLooper())
+    private var navigateur: MediaBrowser? = null
+    private var paquetConnecte = ""
+
+    private fun service(paquet: String) = when (paquet) {
+        "com.apple.android.music" -> ComponentName(paquet, "com.apple.android.music.player.MediaPlaybackService")
+        else -> null
+    }
+
+    /** Se connecte au service de l'app (une fois), puis exécute `suite`. */
+    private fun connecter(ctx: Context, paquet: String, suite: (MediaBrowser?) -> Unit) {
+        principal.post {
+            val existant = navigateur
+            if (existant != null && existant.isConnected && paquetConnecte == paquet) return@post suite(existant)
+            val composant = service(paquet) ?: return@post suite(null)
+            var nav: MediaBrowser? = null
+            nav = MediaBrowser(ctx.applicationContext, composant, object : MediaBrowser.ConnectionCallback() {
+                override fun onConnected() {
+                    navigateur = nav
+                    paquetConnecte = paquet
+                    suite(nav)
+                }
+
+                override fun onConnectionFailed() {
+                    Log.w(TAG, "Connexion refusée par $paquet")
+                    suite(null)
+                }
+
+                override fun onConnectionSuspended() {
+                    navigateur = null
+                }
+            }, null)
+            nav.connect()
+        }
+    }
+
+    /** Enfants d'un nœud de la bibliothèque (racine si `parent` est vide), en JSON, émis dans l'évènement « musique-liste ». */
+    fun parcourir(ctx: Context, paquet: String, parent: String, demande: String) {
+        connecter(ctx, paquet) { nav ->
+            if (nav == null) return@connecter EvenementsWeb.emettre("musique-liste", JSONObject().put("demande", demande).put("erreur", "refus").toString())
+            val noeud = parent.ifBlank { nav.root }
+            nav.subscribe(noeud, object : MediaBrowser.SubscriptionCallback() {
+                override fun onChildrenLoaded(parentId: String, enfants: MutableList<MediaBrowser.MediaItem>) {
+                    val liste = JSONArray()
+                    enfants.forEach {
+                        liste.put(
+                            JSONObject()
+                                .put("id", it.mediaId)
+                                .put("titre", it.description.title?.toString() ?: "")
+                                .put("sousTitre", it.description.subtitle?.toString() ?: "")
+                                .put("parcourable", it.isBrowsable)
+                                .put("jouable", it.isPlayable),
+                        )
+                    }
+                    nav.unsubscribe(parentId)
+                    EvenementsWeb.emettre("musique-liste", JSONObject().put("demande", demande).put("parent", noeud).put("elements", liste).toString())
+                }
+
+                override fun onError(parentId: String) {
+                    EvenementsWeb.emettre("musique-liste", JSONObject().put("demande", demande).put("erreur", "noeud").toString())
+                }
+            })
+        }
+    }
+
+    /** Joue un élément de la bibliothèque (playlist, album…), en aléatoire si demandé. */
+    fun jouer(ctx: Context, paquet: String, mediaId: String, aleatoire: Boolean) {
+        connecter(ctx, paquet) { nav ->
+            if (nav == null) return@connecter
+            // Contrôleur « compat » : c'est lui qui sait demander l'aléatoire (Apple Music utilise MediaSessionCompat).
+            val ctrl = MediaControllerCompat(ctx.applicationContext, MediaSessionCompat.Token.fromToken(nav.sessionToken))
+            val t = ctrl.transportControls
+            val mode = if (aleatoire) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE
+            runCatching { t.setShuffleMode(mode) }
+            t.playFromMediaId(mediaId, null)
+            // Certaines apps remettent l'aléatoire à zéro en changeant de file : on le redemande juste après.
+            principal.postDelayed({ runCatching { t.setShuffleMode(mode) } }, 1500)
+        }
+    }
+}

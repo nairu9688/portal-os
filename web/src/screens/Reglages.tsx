@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ImagePlus, Pipette, Plus, Trash2 } from "lucide-react";
 import { bridge, estSurAppareil } from "../lib/bridge";
+import { raccourcisMusique, type RaccourciMusique } from "../lib/musique";
 import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, pagesAccueil, reglages, souvenirs, type Reglages as R } from "../lib/etat";
 import { invaliderRessource } from "../lib/ressource";
 import { useMaintenant } from "../lib/horloge";
@@ -558,6 +559,8 @@ function Assistant() {
   const r = reglages.use();
   const ias: IA[] = ["claude", "gemini", "muse"];
   const va = r.assistant;
+  const raccourcis = raccourcisMusique.use();
+  const majRaccourci = (i: number, p: Partial<RaccourciMusique>) => raccourcisMusique.set((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const majVa = (p: Partial<R["assistant"]>) => maj({ assistant: { ...va, ...p } });
   return (
     <>
@@ -594,6 +597,17 @@ function Assistant() {
       </Ligne>
       <ChampSource titre="Clé Gemini gratuite" texte="Google AI Studio, projet sans facturation. Utilisée en premier. Reste sur le Portal." cle="geminiCleGratuite" placeholder="AQ.…" secret />
       <ChampSource titre="Clé Gemini payante (secours)" texte="Utilisée seulement si la gratuite est épuisée ou refusée." cle="geminiCle" placeholder="AQ.…" secret />
+      <p className="pb-2 pt-6 text-[22px] font-semibold">Mes playlists</p>
+      <p className="texte-2 pb-2 text-[18px] leading-[26px]">
+        Lancées en aléatoire depuis la bibliothèque Apple Music (widget Playlists, ou à la voix). Le nom de la playlist doit être celui d'Apple Music ; les
+        phrases, séparées par des virgules, sont ce que tu dis à l'assistant.
+      </p>
+      {raccourcis.map((m, i) => (
+        <div key={m.id} className="flex gap-3 border-b border-white/10 py-3">
+          <input className="champ max-w-[220px]" value={m.playlist} placeholder="Playlist Apple Music" onChange={(e) => majRaccourci(i, { playlist: e.target.value, nom: e.target.value })} spellCheck={false} />
+          <input className="champ" value={m.phrases.join(", ")} placeholder="Phrases : mets ma musique, …" onChange={(e) => majRaccourci(i, { phrases: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} />
+        </div>
+      ))}
       <p className="pb-2 pt-6 text-[22px] font-semibold">Ouvrir une autre IA</p>
       <Ligne titre="IA par défaut">
         <Segments options={ias.map((i) => ({ valeur: i, libelle: r.ia[i].nom }))} valeur={r.iaParDefaut} onChange={(iaParDefaut) => maj({ iaParDefaut })} />

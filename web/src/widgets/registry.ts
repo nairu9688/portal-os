@@ -6,6 +6,7 @@ import { Agenda, Anki, CompteARebours, Pomodoro, Taches } from "./prepa";
 import { Espanol, Musique } from "./medias";
 import { Prise, Routines } from "./maison";
 import { PostIts } from "./postits";
+import { Playlists, SessionTravail } from "./raccourcis";
 
 export interface DefinitionWidget {
   kind: WidgetKind;
@@ -35,8 +36,10 @@ export const REGISTRE: Record<WidgetKind, DefinitionWidget> = {
   taches: { kind: "taches", nom: "Google Tasks", categorie: "Prépa", tailles: ["petit", "moyen", "grand"], composant: Taches, ecran: "agenda", couleur: "#34A86B", sigle: "T" },
   anki: { kind: "anki", nom: "Révisions Anki", categorie: "Prépa", tailles: ["petit", "moyen"], composant: Anki, ecran: "prepa", fond: "anki", couleur: "#7B68EE", sigle: "A" },
   postits: { kind: "postits", nom: "Post-it", categorie: "Prépa", tailles: ["petit", "moyen", "grand"], composant: PostIts, ecran: "prepa", couleur: "#E8B930", sigle: "PI" },
+  "session-travail": { kind: "session-travail", nom: "Session de travail", categorie: "Prépa", tailles: ["petit", "moyen", "grand"], composant: SessionTravail, ecran: "prepa", couleur: "#2563EB", sigle: "S" },
   pomodoro: { kind: "pomodoro", nom: "Pomodoro", categorie: "Prépa", tailles: ["petit", "moyen"], composant: Pomodoro, couleur: "#E85D5D", sigle: "P" },
   musique: { kind: "musique", nom: "Musique · AirPlay", categorie: "Médias", tailles: ["petit", "moyen", "grand"], composant: Musique, ecran: "musique", couleur: "#FA2D55", sigle: "♪" },
+  playlists: { kind: "playlists", nom: "Playlists", categorie: "Médias", tailles: ["petit", "moyen", "grand"], composant: Playlists, couleur: "#FA2D55", sigle: "PL" },
   espanol: { kind: "espanol", nom: "Español · JT et articles", categorie: "Médias", tailles: ["moyen", "grand"], composant: Espanol, ecran: "espanol", couleur: "#C8102E", sigle: "ES" },
   routines: { kind: "routines", nom: "Routines", categorie: "Maison", tailles: ["petit", "moyen", "grand"], composant: Routines, ecran: "routines", couleur: "#6B7280", sigle: "R" },
   prise: { kind: "prise", nom: "Prise connectée", categorie: "Maison", tailles: ["petit"], composant: Prise, couleur: "#EAB308", sigle: "P" },

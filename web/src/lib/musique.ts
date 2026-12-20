@@ -1,0 +1,119 @@
+import { bridge, on } from "./bridge";
+import { persisted } from "./store";
+
+/**
+ * Playlists de Naïm dans Apple Music, lancées directement (en aléatoire) par le service de
+ * bibliothèque d'Apple Music, sans ouvrir l'app à l'écran.
+ */
+export interface RaccourciMusique {
+  id: string;
+  /** Nom affiché. */
+  nom: string;
+  /** Nom de la playlist dans Apple Music. */
+  playlist: string;
+  /** Ce que Naïm peut dire pour la lancer (l'assistant s'en sert). */
+  phrases: string[];
+  aleatoire: boolean;
+  couleur: string;
+}
+
+export const APPLE_MUSIC = "com.apple.android.music";
+
+export const RACCOURCIS_PAR_DEFAUT: RaccourciMusique[] = [
+  { id: "mainly-pop", nom: "Mainly Pop", playlist: "Mainly Pop", phrases: ["mets ma musique", "ma musique"], aleatoire: true, couleur: "#FA2D55" },
+  { id: "luismi", nom: "Luismi", playlist: "Luismi", phrases: ["mets du Luis Miguel", "Luis Miguel"], aleatoire: true, couleur: "#C8102E" },
+  { id: "old-money", nom: "Old Money", playlist: "Old Money", phrases: ["mets ma musique de vieux", "musique de vieux"], aleatoire: true, couleur: "#8B6B3E" },
+  { id: "wesh-wesh", nom: "Wesh Wesh", playlist: "Wesh Wesh", phrases: ["mets wesh wesh"], aleatoire: true, couleur: "#7C3AED" },
+];
+
+export const raccourcisMusique = persisted<RaccourciMusique[]>("raccourcis-musique", RACCOURCIS_PAR_DEFAUT);
+/** Identifiants des playlists déjà trouvées dans la bibliothèque (nom normalisé → mediaId). */
+const trouvees = persisted<Record<string, string>>("playlists-trouvees", {});
+
+export interface ElementBibliotheque {
+  id: string;
+  titre: string;
+  sousTitre: string;
+  parcourable: boolean;
+  jouable: boolean;
+}
+
+const attentes = new Map<string, (r: { elements?: ElementBibliotheque[]; erreur?: string }) => void>();
+on("musique-liste", (charge) => {
+  const r = charge as { demande: string; elements?: ElementBibliotheque[]; erreur?: string };
+  attentes.get(r.demande)?.(r);
+  attentes.delete(r.demande);
+});
+
+let compteur = 0;
+/** Enfants d'un nœud de la bibliothèque (la racine si `parent` est vide). */
+export function parcourir(parent = "", paquet = APPLE_MUSIC): Promise<ElementBibliotheque[]> {
+  const demande = "m" + ++compteur;
+  return new Promise((ok, ko) => {
+    const delai = setTimeout(() => {
+      attentes.delete(demande);
+      ko(new Error("La bibliothèque ne répond pas"));
+    }, 8000);
+    attentes.set(demande, (r) => {
+      clearTimeout(delai);
+      if (r.erreur) ko(new Error(r.erreur === "refus" ? "Apple Music refuse l'accès à sa bibliothèque" : "Bibliothèque illisible"));
+      else ok(r.elements ?? []);
+    });
+    if (!bridge.musiqueParcourir(paquet, parent, demande)) {
+      clearTimeout(delai);
+      attentes.delete(demande);
+      ko(new Error("Indisponible ici"));
+    }
+  });
+}
+
+export const normaliser = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/** Cherche une playlist par son nom, en parcourant la bibliothèque (3 niveaux au plus). */
+export async function trouverPlaylist(nom: string, paquet = APPLE_MUSIC): Promise<ElementBibliotheque | null> {
+  const cible = normaliser(nom);
+  const connue = trouvees.get()[cible];
+  if (connue) return { id: connue, titre: nom, sousTitre: "", parcourable: false, jouable: true };
+  let niveau: { id: string; profondeur: number }[] = [{ id: "", profondeur: 0 }];
+  const vus = new Set<string>();
+  while (niveau.length) {
+    const suivant: { id: string; profondeur: number }[] = [];
+    for (const n of niveau) {
+      const enfants = await parcourir(n.id, paquet).catch(() => []);
+      for (const e of enfants) {
+        if (vus.has(e.id)) continue;
+        vus.add(e.id);
+        if (normaliser(e.titre) === cible) {
+          trouvees.set((t) => ({ ...t, [cible]: e.id }));
+          return e;
+        }
+        if (e.parcourable && n.profondeur < 2) suivant.push({ id: e.id, profondeur: n.profondeur + 1 });
+      }
+    }
+    niveau = suivant;
+  }
+  return null;
+}
+
+/** Lance une playlist de la bibliothèque, en aléatoire par défaut. */
+export async function jouerPlaylist(nom: string, aleatoire = true, paquet = APPLE_MUSIC): Promise<{ ok: boolean; message: string }> {
+  const p = await trouverPlaylist(nom, paquet);
+  if (!p) return { ok: false, message: `Playlist « ${nom} » introuvable dans la bibliothèque` };
+  bridge.musiqueJouer(paquet, p.id, aleatoire);
+  return { ok: true, message: `${p.titre}${aleatoire ? " en aléatoire" : ""}` };
+}
+
+/** Le raccourci qui correspond à une demande (« mets ma musique de vieux »…), s'il y en a un. */
+export function raccourciPour(demande: string): RaccourciMusique | undefined {
+  const d = normaliser(demande);
+  const liste = raccourcisMusique.get();
+  // La phrase la plus longue d'abord : « ma musique de vieux » avant « ma musique ».
+  const candidats = liste.flatMap((r) => [r.nom, r.playlist, ...r.phrases].map((p) => ({ r, p: normaliser(p) }))).sort((a, b) => b.p.length - a.p.length);
+  return candidats.find((c) => c.p && d.includes(c.p))?.r;
+}

@@ -55,8 +55,21 @@ object AssistantVocal {
     private var modeAvant = AudioManager.MODE_NORMAL
     private var attenteActivite: Activity? = null
 
-    private fun emettre(type: String, donnees: JSONObject = JSONObject()) =
+    private var nouveauTourNatif = true
+
+    private fun emettre(type: String, donnees: JSONObject = JSONObject()) {
+        // La pastille flottante suit aussi la conversation quand une autre app est au premier plan.
+        when (type) {
+            "etat" -> AssistantFlottant.phase(donnees.optString("phase"))
+            "reponse" -> {
+                AssistantFlottant.parole(donnees.optString("texte"), nouveauTourNatif)
+                nouveauTourNatif = false
+            }
+            "tour", "interrompu" -> nouveauTourNatif = true
+            "fin", "erreur" -> AssistantFlottant.phase("repos")
+        }
         EvenementsWeb.emettre("assistant", donnees.put("type", type).toString())
+    }
 
     fun actif() = enCours
 
@@ -69,6 +82,7 @@ object AssistantVocal {
         val c = runCatching { JSONObject(json) }.getOrNull() ?: return emettre("erreur", JSONObject().put("message", "Configuration illisible"))
         config = c
         appCtx = activity.applicationContext
+        AssistantFlottant.attacher(activity)
         cles = listOf(c.optString("cle"), c.optString("cleSecours")).filter { it.isNotBlank() }.distinct()
         if (cles.isEmpty()) return emettre("erreur", JSONObject().put("message", "Aucune clé Gemini : à régler dans les Réglages"))
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -298,5 +312,6 @@ object AssistantVocal {
         ws?.let { runCatching { it.close(1000, "fin") } }
         ws = null
         if (etait && !silencieux) emettre("fin")
+        AssistantFlottant.phase("repos")
     }
 }

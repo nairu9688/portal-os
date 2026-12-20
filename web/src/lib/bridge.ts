@@ -71,6 +71,8 @@ interface NativeRaw {
   assistantOutils?(reponses: string): void;
   assistantTexte?(texte: string): void;
   playFromSearch?(paquet: string, recherche: string): boolean;
+  musiqueParcourir?(paquet: string, parent: string, demande: string): void;
+  musiqueJouer?(paquet: string, mediaId: string, aleatoire: boolean): void;
   vpnDemarrer?(): void;
   vpnArreter?(): void;
   importStorage(json: string): boolean;
@@ -356,6 +358,13 @@ export const bridge = {
   assistantOutils: (reponses: object[]) => n.assistantOutils?.(JSON.stringify(reponses)),
   assistantTexte: (t: string) => n.assistantTexte?.(t),
   jouerRecherche: (paquet: string, recherche: string): boolean => n.playFromSearch?.(paquet, recherche) ?? false,
+  /** Faux si le pont n'existe pas (navigateur) : la réponse arrive sinon dans « musique-liste ». */
+  musiqueParcourir: (paquet: string, parent: string, demande: string): boolean => {
+    if (!n.musiqueParcourir) return false;
+    n.musiqueParcourir(paquet, parent, demande);
+    return true;
+  },
+  musiqueJouer: (paquet: string, mediaId: string, aleatoire: boolean) => n.musiqueJouer?.(paquet, mediaId, aleatoire),
   vpnArreter: () => n.vpnArreter?.(),
   /** Configuration déposée par le Mac via ADB (lue une seule fois). */
   configImportee: (): string | null => n.takeImportConfig?.() ?? null,
