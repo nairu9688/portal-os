@@ -124,7 +124,10 @@ object AssistantVocal {
         }
         val outils = JSONArray()
         c.optJSONArray("outils")?.takeIf { it.length() > 0 }?.let { outils.put(JSONObject().put("functionDeclarations", it)) }
-        if (c.optBoolean("recherche", true)) outils.put(JSONObject().put("googleSearch", JSONObject()))
+        // La recherche Google n'est pas comprise dans l'offre gratuite de l'API : avec la clé gratuite,
+        // l'ajouter fait refuser la connexion (« quota dépassé »). Elle n'est donc active qu'avec la clé payante.
+        val clePayante = indexCle > 0 || c.optBoolean("principaleEstPayante", false)
+        if (c.optBoolean("recherche", true) && clePayante) outils.put(JSONObject().put("googleSearch", JSONObject()))
         return JSONObject()
             .put("model", "models/" + c.optString("modele", "gemini-4-live"))
             .put("generationConfig", gen)

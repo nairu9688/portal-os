@@ -5,7 +5,7 @@ import { memoire } from "../lib/store";
 import { ajouter, deplacer, deposer, envoyerVersPage, pagesSuivantes, recaler, redimensionner, retirer, sansPagesVides, sortesPresentes, SPANS, versPortrait } from "../lib/layout";
 import type { Categorie, Placement, Taille, WidgetKind } from "../lib/types";
 import { DIMENSIONS, Widget } from "../widgets/Widget";
-import { CATEGORIES, INITIALE_TAILLE, LIBELLE_TAILLE, REGISTRE, WIDGETS } from "../widgets/registry";
+import { CATEGORIES, LIBELLE_TAILLE, REGISTRE, WIDGETS } from "../widgets/registry";
 import { Bouton, BoutonRond, cx, Segments } from "../ui/base";
 
 const PAS_X = 289 + 20;
@@ -520,7 +520,8 @@ function Bibliotheque({
           return (
             <div
               key={w.kind}
-              className="creux flex touch-none items-center gap-4 rounded-[22px] p-3"
+              // touch-pan-y : un glissé vertical fait défiler la liste ; un glissé horizontal emmène le widget vers la grille.
+              className="creux flex touch-pan-y flex-col gap-3 rounded-[22px] p-3"
               onPointerDown={(e) => {
                 appui.current = { x: e.clientX, y: e.clientY, deja };
                 if (!deja) onGlisser(e, w.kind);
@@ -531,30 +532,45 @@ function Bibliotheque({
               }}
               data-testid={`biblio-${w.kind}`}
             >
-              <span className="flex h-[48px] w-[48px] flex-none items-center justify-center rounded-[14px] text-[18px] font-bold text-white" style={{ background: w.couleur }}>
-                {w.sigle}
-              </span>
-              <div className="flex min-w-0 grow flex-col">
-                <span className="truncate text-[20px] font-semibold leading-[26px]">{w.nom}</span>
-                <span className="texte-2 text-[17px] leading-[22px]">
-                  {w.tailles.map((t) => INITIALE_TAILLE[t]).join(" · ")}
-                </span>
+              <MiniApercu kind={w.kind} />
+              <div className="flex items-center gap-3 px-1">
+                <div className="flex min-w-0 grow flex-col">
+                  <span className="truncate text-[20px] font-semibold leading-[26px]">{w.nom}</span>
+                  <span className="texte-2 text-[17px] leading-[22px]">{w.tailles.map((t) => LIBELLE_TAILLE[t]).join(" · ")}</span>
+                </div>
+                <button
+                  aria-label={deja ? `${w.nom} est déjà sur l'accueil` : `Ajouter ${w.nom}`}
+                  disabled={deja}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => onAjouter(w.kind)}
+                  className={cx("appui flex h-[56px] w-[56px] flex-none items-center justify-center rounded-full", deja ? "bg-white/15" : "bg-white text-encre")}
+                >
+                  {deja ? <Check size={22} /> : <Plus size={26} strokeWidth={2.25} />}
+                </button>
               </div>
-              <button
-                aria-label={deja ? `${w.nom} est déjà sur l'accueil` : `Ajouter ${w.nom}`}
-                disabled={deja}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => onAjouter(w.kind)}
-                className={cx("appui flex h-[48px] w-[48px] flex-none items-center justify-center rounded-full", deja ? "bg-white/15" : "bg-white text-encre")}
-              >
-                {deja ? <Check size={22} /> : <Plus size={26} strokeWidth={2.25} />}
-              </button>
             </div>
           );
         })}
         {!liste.length && <p className="texte-2 p-4 text-[19px]">Aucun widget ne correspond.</p>}
       </div>
     </aside>
+  );
+}
+
+/** Miniature du vrai widget (taille Moyen s'il l'a, sinon la sienne), dans la liste de la bibliothèque. */
+function MiniApercu({ kind }: { kind: WidgetKind }) {
+  const def = REGISTRE[kind];
+  const taille: Taille = def.tailles.includes("moyen") ? "moyen" : def.tailles[0];
+  const [l, h] = DIMENSIONS[taille];
+  const e = 0.52;
+  return (
+    <div className="pointer-events-none flex h-[156px] items-center justify-center overflow-hidden rounded-[18px] bg-black/15" aria-hidden>
+      <div style={{ width: l * e, height: h * e }}>
+        <div className="origin-top-left" style={{ width: l, height: h, transform: `scale(${e})` }}>
+          <Widget kind={kind} taille={taille} apercu />
+        </div>
+      </div>
+    </div>
   );
 }
 

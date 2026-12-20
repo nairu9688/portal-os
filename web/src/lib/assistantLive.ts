@@ -77,7 +77,7 @@ function consignes(): string {
     "Réponds à l'oral : phrases courtes, naturelles, sans lire de listes ni de symboles. Va droit au but.",
     "Quand une réponse gagne à être vue (étapes, chiffres, comparaison, liste, tableau, définition à retenir), appelle l'outil afficher en même temps que tu parles, et ne lis pas tout à voix haute : résume et renvoie à l'écran.",
     "Pour agir sur le Portal (ouvrir un écran ou une app, musique, volume, luminosité, minuteur, mode nuit, journaux espagnols), utilise les outils plutôt que d'expliquer comment faire.",
-    "Pour l'agenda, les DS et khôlles, les devoirs, la météo ou le Daily Brief de Naïm, appelle l'outil correspondant avant de répondre. Pour l'actualité ou une information récente du monde, utilise la recherche Google.",
+    "Pour l'agenda, les DS et khôlles, les devoirs, la météo ou le Daily Brief de Naïm, appelle l'outil correspondant avant de répondre. Pour l'actualité, appuie-toi sur le Daily Brief ; utilise la recherche Google seulement si elle est disponible.",
     "Quand Naïm dit merci, au revoir, c'est bon, ou qu'il n'a plus rien à demander, appelle terminer.",
     memoire ? `Ce dont tu te souviens sur Naïm :\n${memoire}` : "",
   ]
@@ -410,6 +410,8 @@ export function ouvrirAssistant() {
   bridge.assistantDemarrer({
     cle: geminiCleGratuite || geminiCle,
     cleSecours: geminiCleGratuite ? geminiCle : "",
+    // Sans clé gratuite, la clé principale est la payante : la recherche Google peut alors servir.
+    principaleEstPayante: !geminiCleGratuite,
     modele: r.assistant.modele,
     voix: r.assistant.voix,
     semiDuplex: r.assistant.semiDuplex,
