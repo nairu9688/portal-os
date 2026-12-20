@@ -1,0 +1,133 @@
+import { useEffect, useMemo, useState } from "react";
+import { photosFond, donneesPhoto } from "./fonds";
+import { memoire, persisted } from "./store";
+
+/** Une photo à montrer : adresse, taille d'origine (pour savoir si elle est en portrait), date de prise de vue. */
+export interface PhotoVeille {
+  id: string;
+  url: string;
+  largeur: number;
+  hauteur: number;
+  date?: number;
+  album?: string;
+}
+
+export type ModeVeille = "galerie" | "cadre" | "diptyque" | "mosaique" | "kenburns" | "horloge" | "polaroid" | "magazine" | "pellicule" | "hublot" | "tableau" | "musique" | "nuit";
+
+export const MODES_VEILLE: { id: ModeVeille; nom: string; description: string }[] = [
+  { id: "galerie", nom: "Galerie", description: "Photo en plein écran, heure et météo par-dessus, lecture en cours sur le côté" },
+  { id: "cadre", nom: "Cadre", description: "Photo entière posée sur un fond flou, heure et infos à côté" },
+  { id: "diptyque", nom: "Diptyque", description: "Deux photos en portrait côte à côte" },
+  { id: "mosaique", nom: "Mosaïque", description: "Plusieurs photos et une tuile horloge, qui changent une à une" },
+  { id: "kenburns", nom: "Travelling", description: "Photo en plein écran qui avance lentement, heure discrète" },
+  { id: "horloge", nom: "Grande horloge", description: "L'heure en très grand sur la photo assombrie" },
+  { id: "polaroid", nom: "Polaroïds", description: "Tirages posés en vrac sur une table, un nouveau arrive à chaque fois" },
+  { id: "magazine", nom: "Magazine", description: "Mise en page éditoriale : grande photo, heure et date en serif" },
+  { id: "pellicule", nom: "Pellicule", description: "Une bande de photos qui défile lentement sous l'heure" },
+  { id: "hublot", nom: "Hublot", description: "Photo dans un cercle, entourée de l'avancée de la journée" },
+  { id: "tableau", nom: "Tableau de bord", description: "Agenda, météo des prochains jours et une photo, d'un coup d'œil" },
+  { id: "musique", nom: "Musique", description: "Pochette, titre et ligne de paroles en cours" },
+  { id: "nuit", nom: "Nuit", description: "Fond noir, heure faiblement éclairée" },
+];
+
+export interface ReglagesVeille {
+  mode: ModeVeille;
+  /** Passer en mode Musique quand quelque chose joue. */
+  musiqueAuto: boolean;
+  /** Passer en mode Nuit la nuit. */
+  nuitAuto: boolean;
+  nuitDebut: string;
+  nuitFin: string;
+  /** Secondes par photo. */
+  duree: number;
+  /** Minutes sans toucher l'écran avant la veille (0 = jamais). */
+  delai: number;
+  /** Adresse de l'album partagé iCloud (gardée sur l'appareil, jamais dans le code). */
+  albumIcloud: string;
+}
+
+export const veilleReglages = persisted<ReglagesVeille>("veille", {
+  mode: "galerie",
+  musiqueAuto: true,
+  nuitAuto: true,
+  nuitDebut: "23:00",
+  nuitFin: "07:00",
+  duree: 20,
+  delai: 5,
+  albumIcloud: "",
+});
+
+/** Photos de démonstration servies par Vite (dossier ignoré par Git) pour les aperçus. */
+export const photosDemo = memoire<PhotoVeille[]>([]);
+
+export async function chargerDemo() {
+  try {
+    const r = await fetch("./demo-veille/index.json");
+    if (r.ok) photosDemo.set(await r.json());
+  } catch {
+    /* pas de démo */
+  }
+}
+
+/** Les photos disponibles : démo, puis photos importées dans les Réglages. L'album iCloud viendra du natif. */
+export function usePhotosVeille(): PhotoVeille[] {
+  const demo = photosDemo.use();
+  const ids = photosFond.use();
+  return useMemo(() => {
+    if (demo.length) return demo;
+    return ids
+      .map((id) => ({ id, url: donneesPhoto(id) ?? "", largeur: 1600, hauteur: 1000 }))
+      .filter((p) => p.url);
+  }, [demo, ids]);
+}
+
+export const estPortrait = (p: PhotoVeille) => p.hauteur > p.largeur * 1.05;
+
+/** Index de la photo en cours, qui avance toutes les `secondes`. `depart` décale le point de départ. */
+/** Pour les aperçus : « ?depart=1 » commence le diaporama à la 2e photo. */
+const DEPART_APERCU = Number(new URLSearchParams(location.search).get("depart") ?? 0) || 0;
+
+export function useDiaporama(n: number, secondes: number, depart = DEPART_APERCU): number {
+  const [i, setI] = useState(depart);
+  useEffect(() => {
+    if (n < 2) return;
+    const t = setInterval(() => setI((x) => (x + 1) % n), secondes * 1000);
+    return () => clearInterval(t);
+  }, [n, secondes]);
+  return n ? i % n : 0;
+}
+
+/** Vrai entre `debut` et `fin` (« 23:00 » → « 07:00 » passe minuit). */
+export function dansPlage(d: Date, debut: string, fin: string): boolean {
+  const m = d.getHours() * 60 + d.getMinutes();
+  const [a, b] = [debut, fin].map((s) => {
+    const [h, mi] = s.split(":").map(Number);
+    return h * 60 + mi;
+  });
+  return a <= b ? m >= a && m < b : m >= a || m < b;
+}
+
+/**
+ * Luminosité conseillée selon l'heure (0 à 1) : pleine en journée, plus douce le soir,
+ * très basse la nuit. Transitions progressives sur une heure.
+ */
+export function luminositeSelonHeure(d: Date): number {
+  const h = d.getHours() + d.getMinutes() / 60;
+  const points: [number, number][] = [
+    [0, 0.04],
+    [6.5, 0.04],
+    [7.5, 0.7],
+    [9, 1],
+    [18, 1],
+    [20, 0.6],
+    [22, 0.3],
+    [23, 0.08],
+    [24, 0.04],
+  ];
+  for (let k = 1; k < points.length; k++) {
+    const [h0, v0] = points[k - 1];
+    const [h1, v1] = points[k];
+    if (h <= h1) return v0 + ((h - h0) / (h1 - h0)) * (v1 - v0);
+  }
+  return 0.04;
+}

@@ -38,6 +38,8 @@ export interface MediaState {
   /** Nom de l'app qui joue (« AirPlay », « Apple Music »…). */
   source: string;
   paquet: string;
+  /** File d'attente de l'app qui joue (si elle la publie), morceau en cours compris. */
+  file?: { titre: string; artiste: string; dureeMs?: number; enCours?: boolean }[];
 }
 
 export type MediaCommand = "play" | "pause" | "toggle" | "next" | "previous" | "seek";
@@ -175,6 +177,13 @@ const mediaSimule: MediaState = {
   pochette: null,
   source: "AirPlay",
   paquet: "io.github.jqssun.airplay",
+  file: [
+    { titre: "Instant Crush", artiste: "Daft Punk", dureeMs: 337000 },
+    { titre: "Get Lucky", artiste: "Daft Punk", dureeMs: 369000, enCours: true },
+    { titre: "Lose Yourself to Dance", artiste: "Daft Punk", dureeMs: 353000 },
+    { titre: "Touch", artiste: "Daft Punk", dureeMs: 498000 },
+    { titre: "Fragments of Time", artiste: "Daft Punk", dureeMs: 279000 },
+  ],
 };
 let media: MediaState | null = new URLSearchParams(location.search).has("silence") ? null : mediaSimule;
 

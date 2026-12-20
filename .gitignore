@@ -17,3 +17,4 @@ tools/phase0/.launcher-origine
 # Interface web : le build est copié dans les assets Android par Gradle
 android/app/src/main/assets/web/
 web/tests/e2e/captures/
+.apercu-veille/

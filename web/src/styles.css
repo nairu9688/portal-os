@@ -244,3 +244,19 @@ select {
 .fondu-fond {
   animation: fondu-fond 800ms ease both;
 }
+
+/* Écran de veille, mode Travelling : lent mouvement de caméra (effet Ken Burns). */
+@keyframes travelling-a { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.16) translate(-3%, -2%); } }
+@keyframes travelling-b { from { transform: scale(1.16) translate(2%, 1%); } to { transform: scale(1.03) translate(-1%, -1%); } }
+@keyframes travelling-c { from { transform: scale(1.04) translate(-2%, 2%); } to { transform: scale(1.15) translate(2%, -1%); } }
+.travelling-a { animation: travelling-a linear both, fondu-fond 1.2s ease both; }
+.travelling-b { animation: travelling-b linear both, fondu-fond 1.2s ease both; }
+.travelling-c { animation: travelling-c linear both, fondu-fond 1.2s ease both; }
+
+/* Écran de veille, mode Polaroïds : le dernier tirage tombe sur la table. */
+@keyframes polaroid-arrive { from { opacity: 0; transform: translateY(-60px) scale(1.12) rotate(0deg); } }
+.polaroid-arrive { animation: polaroid-arrive 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* Écran de veille, mode Pellicule : la bande défile en boucle (elle contient deux fois les photos). */
+@keyframes pellicule { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.pellicule { animation: pellicule linear infinite; }

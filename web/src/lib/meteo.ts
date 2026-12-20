@@ -7,6 +7,10 @@ export interface Meteo {
   max: number;
   min: number;
   pluie: number;
+  /** Conditions actuelles détaillées (écran de veille). */
+  ressenti: number;
+  humidite: number;
+  vent: number;
   jours: { date: string; code: number; max: number; min: number }[];
   heures: { heure: number; temperature: number; code: number }[];
 }
@@ -42,7 +46,7 @@ export function familleMeteo(code: number): FamilleMeteo {
 export async function chargerMeteo(lat: number, lon: number): Promise<Meteo> {
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    "&current=temperature_2m,weather_code" +
+    "&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,wind_speed_10m" +
     "&hourly=temperature_2m,weather_code&forecast_hours=12" +
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
     "&timezone=Europe%2FParis&forecast_days=5";
@@ -55,6 +59,9 @@ export async function chargerMeteo(lat: number, lon: number): Promise<Meteo> {
     max: Math.round(j.daily.temperature_2m_max[0]),
     min: Math.round(j.daily.temperature_2m_min[0]),
     pluie: j.daily.precipitation_probability_max?.[0] ?? 0,
+    ressenti: Math.round(j.current.apparent_temperature ?? j.current.temperature_2m),
+    humidite: Math.round(j.current.relative_humidity_2m ?? 0),
+    vent: Math.round(j.current.wind_speed_10m ?? 0),
     jours: j.daily.time.map((date: string, i: number) => ({
       date,
       code: j.daily.weather_code[i],

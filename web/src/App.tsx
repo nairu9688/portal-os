@@ -6,6 +6,7 @@ import type { Ecran } from "./lib/types";
 import { BarreBas, BarreHaut } from "./ui/Chrome";
 import { Fond, useFondEffectif } from "./ui/Fond";
 import { CentreControle, IndicateurVolume } from "./ui/CentreControle";
+import { Veille, useVeilleDepuisAdresse } from "./screens/Veille";
 import { photosFond } from "./lib/fonds";
 import { Accueil } from "./screens/Accueil";
 import { Apps } from "./screens/Apps";
@@ -66,6 +67,7 @@ export function App() {
   const scene = useScene();
   useEffect(() => sceneEtat.set({ portrait: scene.portrait }), [scene.portrait]);
   const photos = photosFond.use();
+  const veilleApercu = useVeilleDepuisAdresse();
   // Cadre photo en portrait : les photos importées défilent, quel que soit le fond choisi.
   const fondDemande = scene.portrait && r.portrait === "cadre" && photos.length > 0 ? "photos" : r.fond;
   const fondEffectif = useFondEffectif(fondDemande, r.diaporamaMinutes);
@@ -119,6 +121,11 @@ export function App() {
         <IndicateurVolume />
       </div>
       {nav.nuit && <Nuit />}
+      {veilleApercu && (
+        <div className="absolute left-1/2 top-1/2 overflow-hidden" style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}>
+          <Veille mode={veilleApercu} />
+        </div>
+      )}
     </div>
   );
 }
