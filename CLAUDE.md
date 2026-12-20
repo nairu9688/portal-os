@@ -52,6 +52,7 @@ Deux thèmes, **Verre** et **Aube**. On passe de l'un à l'autre par l'interrupt
   - glisser-déposer pour déplacer ;
   - panneau latéral de la bibliothèque avec recherche et catégories.
 - `04-bibliotheque-widgets.png` est la planche de référence de chaque widget dans ses tailles.
+- À venir (demande de Naïm) : beaucoup d'autres widgets seront ajoutés. La bibliothèque devra montrer un **aperçu réel** de chaque widget, dans chaque taille, avant de l'ajouter à l'accueil (aujourd'hui on ne voit qu'un nom, ce n'est pas pratique).
 
 ### Barre du bas
 
