@@ -108,6 +108,7 @@ object AssistantVocal {
     private fun connecter() {
         val c = config ?: return
         pret = false
+        SonsAssistant.attendre()
         emettre("etat", JSONObject().put("phase", "connexion").put("cle", if (indexCle == 0) "principale" else "secours"))
         val req = Request.Builder().url("$URL?key=${cles[indexCle]}").build()
         ws = client.newWebSocket(req, object : WebSocketListener() {
@@ -167,6 +168,8 @@ object AssistantVocal {
                 }
             }
             ouvrirAudio()
+            // Le petit « blop » : c'est connecté, on peut parler.
+            SonsAssistant.connecte()
             emettre("etat", JSONObject().put("phase", "ecoute").put("cle", if (indexCle == 0) "principale" else "secours"))
             return
         }
@@ -316,6 +319,7 @@ object AssistantVocal {
     }
 
     fun arreter(silencieux: Boolean = false) {
+        SonsAssistant.arreterAttente()
         val etait = enCours
         enCours = false
         pret = false

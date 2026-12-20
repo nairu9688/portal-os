@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Mic, SendHorizontal, Sun } from "lucide-react";
+import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Sun } from "lucide-react";
 import type { WidgetProps } from "./types";
 import { reglages } from "../lib/etat";
 import { useMaintenant } from "../lib/horloge";
@@ -7,12 +7,14 @@ import { dateLongue, heure, heure2, salutation, JOURS } from "../lib/temps";
 import { familleMeteo, libelleMeteo, useMeteo, type FamilleMeteo } from "../lib/meteo";
 import { useAnki, useAgenda } from "../lib/sources";
 import { ouvrirAssistant } from "../lib/assistantLive";
+import { icone } from "../lib/apps";
+import logoGemini from "../assets/gemini.svg";
 import { photoDe, sujets, useEdition, type Edition, type LangueBrief } from "../lib/dailyBrief";
-import { envoyer, resumeDuJour } from "../lib/assistant";
-import { cx, Exemple, Segments } from "../ui/base";
+import { resumeDuJour } from "../lib/assistant";
+import { bridge } from "../lib/bridge";
+import { cx, Exemple } from "../ui/base";
 import { Cadran } from "../ui/Cadran";
 import { STYLES_RONDS, styleValide, type InfoHorloge } from "../lib/horloges";
-import type { IA } from "../lib/types";
 
 /* ---------------- Horloge ---------------- */
 
@@ -259,69 +261,62 @@ export const DailyBriefEs = (p: WidgetProps) => <BriefWidget {...p} langue="es" 
 
 /* ---------------- Assistant ---------------- */
 
-const IAS: { valeur: IA; libelle: string }[] = [
-  { valeur: "claude", libelle: "Claude" },
-  { valeur: "gemini", libelle: "Gemini" },
-  { valeur: "muse", libelle: "Muse" },
-];
+/** Les trois assistants vocaux : un toucher lance une conversation en direct. */
+const ASSISTANTS = [
+  { id: "gemini", nom: "Gemini", appel: "hey Gemini", paquet: "" },
+  { id: "claude", nom: "Claude", appel: "app Claude", paquet: "com.anthropic.claude" },
+  { id: "muse", nom: "Muse", appel: "hey Muse", paquet: "com.facebook.aura" },
+] as const;
+
+function LogoAssistant({ id, paquet, taille }: { id: string; paquet: string; taille: number }) {
+  const src = id === "gemini" ? logoGemini : paquet ? icone(paquet) : "";
+  return src ? (
+    <img src={src} alt="" draggable={false} style={{ width: taille, height: taille }} className={cx("object-contain", id !== "gemini" && "rounded-[22%]")} />
+  ) : (
+    <span className="flex items-center justify-center rounded-[22%] bg-white/20 text-[24px] font-bold" style={{ width: taille, height: taille }}>
+      {id[0].toUpperCase()}
+    </span>
+  );
+}
 
 export function Assistant({ taille, apercu }: WidgetProps) {
-  const r = reglages.use();
-  const [ia, setIa] = useState<IA>(r.iaParDefaut);
-  const [question, setQuestion] = useState("");
   const [retour, setRetour] = useState<string | null>(null);
   const resume = resumeDuJour();
-  const nom = r.ia[ia].nom;
-
-  const soumettre = () => {
-    const res = envoyer(ia, question);
-    setRetour(res.message);
-    if (res.ok) setQuestion("");
+  const lancer = (id: string) => {
+    if (apercu) return;
+    setRetour(null);
+    if (id === "gemini") ouvrirAssistant();
+    else if (id === "muse") !bridge.museAppel() && setRetour("Muse n'est pas installée sur le Portal.");
+    else if (!bridge.claudeVocal()) setRetour("L'app Claude ne s'ouvre pas sans les services Google.");
   };
-
+  const grand = taille === "grand";
+  const logo = grand ? 92 : taille === "petit" ? 52 : 64;
   return (
-    <div className="flex h-full flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <span className="titre-widget" style={{ opacity: 0.75 }}>
-          Assistant
-        </span>
-        <Segments options={IAS} valeur={ia} onChange={setIa} taille="compact" creux />
-      </div>
-      <span className="text-[24px] font-bold leading-[30px]">{resume.titre}</span>
-      <span className={cx("text-[20px] leading-[28px] opacity-90", taille === "grand" ? "" : "line-clamp-2")}>{retour ?? resume.texte}</span>
-      {taille === "grand" && (
-        <div className="texte-2 mt-2 flex flex-col gap-2 text-[19px] leading-[26px]">
-          <span>La demande s'ouvre dans l'app {nom}, préremplie. La mémoire est jointe si l'option est active.</span>
+    <div className="flex h-full flex-col gap-3" onClick={(e) => e.stopPropagation()}>
+      <span className="titre-widget" style={{ opacity: 0.75 }}>
+        Assistants
+      </span>
+      {grand && (
+        <div className="flex flex-col">
+          <span className="text-[24px] font-bold leading-[30px]">{resume.titre}</span>
+          <span className="texte-2 line-clamp-2 text-[20px] leading-[28px]">{resume.texte}</span>
         </div>
       )}
-      <form
-        className="mt-auto flex items-center gap-3 rounded-full border border-white/30 bg-white/15 py-2 pl-6 pr-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          soumettre();
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <input
-          className="min-w-0 grow bg-transparent text-[19px] font-medium leading-[24px] text-inherit outline-none placeholder:text-white/75"
-          placeholder={`Dis « ${nom} »…`}
-          value={question}
-          disabled={apercu}
-          onChange={(e) => setQuestion(e.target.value)}
-        />
-        <button
-          type={question.trim() ? "submit" : "button"}
-          aria-label={question.trim() ? "Envoyer" : "Parler"}
-          className="appui flex h-14 w-14 flex-none items-center justify-center rounded-full bg-white text-encre"
-          onClick={(e) => {
-            if (question.trim()) return;
-            e.stopPropagation();
-            if (!apercu) ouvrirAssistant();
-          }}
-        >
-          {question.trim() ? <SendHorizontal size={24} strokeWidth={1.75} /> : <Mic size={26} strokeWidth={1.75} />}
-        </button>
-      </form>
+      <div className={cx("grid min-h-0 grow gap-3", taille === "petit" ? "grid-cols-1" : "grid-cols-3")}>
+        {(taille === "petit" ? ASSISTANTS.slice(0, 1) : ASSISTANTS).map((a) => (
+          <button
+            key={a.id}
+            onClick={() => lancer(a.id)}
+            className="appui creux flex min-h-[56px] flex-col items-center justify-center gap-2 rounded-[24px] p-3"
+            aria-label={`Parler avec ${a.nom}`}
+          >
+            <LogoAssistant id={a.id} paquet={a.paquet} taille={logo} />
+            <span className={cx("font-semibold", grand ? "text-[22px]" : "text-[19px]")}>{a.nom}</span>
+            {taille !== "petit" && <span className="texte-2 text-[17px]">« {a.appel} »</span>}
+          </button>
+        ))}
+      </div>
+      {retour && <span className="text-[17px] text-[#FCA5A5]">{retour}</span>}
     </div>
   );
 }

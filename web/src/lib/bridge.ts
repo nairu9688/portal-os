@@ -78,6 +78,8 @@ interface NativeRaw {
   reveilActiver?(mots: string): void;
   reveilDesactiver?(): void;
   reveilEtat?(): string;
+  museAppel?(): boolean;
+  claudeVocal?(): boolean;
   vpnDemarrer?(): void;
   vpnArreter?(): void;
   importStorage(json: string): boolean;
@@ -377,6 +379,10 @@ export const bridge = {
   },
   reveilActiver: (mots: string[]) => n.reveilActiver?.(JSON.stringify(mots)),
   reveilDesactiver: () => n.reveilDesactiver?.(),
+  /** Appel vocal avec Muse (Meta), dans son app. */
+  museAppel: (): boolean => n.museAppel?.() ?? false,
+  /** Mode vocal de l'app Claude. */
+  claudeVocal: (): boolean => n.claudeVocal?.() ?? false,
   /** Demande au lecteur de l'app de chercher et jouer (playlist, artiste, album). */
   musiqueRechercher: (paquet: string, recherche: string, type: "playlist" | "artiste" | "album" | "", aleatoire: boolean): boolean => {
     if (!n.musiqueRechercher) return false;

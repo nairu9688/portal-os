@@ -264,6 +264,16 @@ class PortalBridge(private val activity: Activity) {
     @JavascriptInterface
     fun reveilEtat(): String = ReveilVocal.etatJson()
 
+    /** Ouvre le mode vocal de l'app Claude (action standard VOICE_COMMAND), sinon l'app. */
+    @JavascriptInterface
+    fun claudeVocal(): Boolean =
+        tryStart(Intent("android.intent.action.VOICE_COMMAND").setPackage("com.anthropic.claude").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) ||
+            launchApp("com.anthropic.claude")
+
+    /** Lance un appel vocal avec Muse (Meta) : l'action publique START_VOICE_CALL de l'app. */
+    @JavascriptInterface
+    fun museAppel(): Boolean = tryStart(Intent("com.facebook.aura.action.START_VOICE_CALL").setPackage("com.facebook.aura").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
     /* ---------------- Bibliothèque de musique (Apple Music) ---------------- */
 
     /** Parcourt la bibliothèque ; la réponse arrive dans l'évènement « musique-liste » avec le même `demande`. */

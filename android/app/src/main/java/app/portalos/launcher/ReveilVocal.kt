@@ -51,7 +51,7 @@ object ReveilVocal {
     fun activer(ctx: Context, motsJson: String) {
         appCtx = ctx.applicationContext
         mots = runCatching { JSONArray(motsJson).let { a -> (0 until a.length()).map { a.getString(it).lowercase() } } }.getOrNull()?.filter { it.isNotBlank() }
-            ?.ifEmpty { null } ?: listOf("gemini")
+            ?.ifEmpty { null } ?: listOf("gemini", "muse")
         actif = true
         tache.execute {
             try {
@@ -130,6 +130,24 @@ object ReveilVocal {
         return dossier
     }
 
+    /** Les mots d'appel, obligatoires devant le nom : « hey Gemini », « ok Muse », « dis Gemini »… */
+    private val PREFIXES = listOf("hey", "ok", "dis")
+
+    /**
+     * Règle de réveil, mise au point sur des phrases de test : un préfixe (hey, ok, dis) en tête de phrase,
+     * clairement entendu, immédiatement suivi du nom (« gemini » ou « muse »).
+     * Le nom seul, « musée », « musique » ou « la muse du poète » ne déclenchent rien.
+     * Renvoie le nom et l'instant (en secondes) où il se termine.
+     */
+    fun analyser(mots: JSONArray?): Pair<String, Double>? {
+        if (mots == null || mots.length() < 2) return null
+        val prefixe = mots.getJSONObject(0)
+        val nom = mots.getJSONObject(1)
+        if (prefixe.optString("word") !in PREFIXES || prefixe.optDouble("conf") < 0.9) return null
+        if (nom.optString("word") !in this.mots || nom.optDouble("conf") < 0.4) return null
+        return nom.optString("word") to nom.optDouble("end")
+    }
+
     @SuppressLint("MissingPermission")
     private fun demarrerEcoute() {
         val ctx = appCtx ?: return
@@ -139,7 +157,7 @@ object ReveilVocal {
             return
         }
         val m = modele ?: return
-        val grammaire = JSONArray(mots + "[unk]").toString()
+        val grammaire = JSONArray(mots + PREFIXES + "[unk]").toString()
         val rec = Recognizer(m, 16000f, grammaire)
         val taille = maxOf(AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), 4096)
         val micro = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, taille * 2)
@@ -155,22 +173,41 @@ object ReveilVocal {
         val tampon = ByteArray(3200) // 100 ms
         synchronized(suite) { suite.reset() }
         capture = false
+        rec.setWords(true)
+        // Tout l'audio passé au reconnaisseur depuis son démarrage (20 s au plus), pour retrouver la suite
+        // de la phrase après le mot de réveil grâce à l'horodatage des mots.
+        val historique = java.io.ByteArrayOutputStream()
+        var debutHistorique = 0L // en octets, depuis le démarrage du reconnaisseur
         try {
             while (ecoute && actif) {
                 val n = micro.read(tampon, 0, tampon.size)
                 if (n <= 0) continue
                 if (capture) {
-                    // La suite de la phrase (« …quelle heure est-il ? ») est gardée pour l'assistant (10 s au plus).
+                    // La suite de la phrase est gardée pour l'assistant (10 s au plus), jusqu'à ce qu'il prenne le micro.
                     synchronized(suite) { if (suite.size() < 16000 * 2 * 10) suite.write(tampon, 0, n) }
                     continue
                 }
-                val fini = rec.acceptWaveForm(tampon, n)
-                val texte = if (fini) JSONObject(rec.result).optString("text") else JSONObject(rec.partialResult).optString("partial")
-                if (mots.any { texte.split(" ").contains(it) }) {
-                    Log.i(TAG, "Mot de réveil entendu")
-                    capture = true
-                    emettre("detecte")
+                historique.write(tampon, 0, n)
+                if (historique.size() > 16000 * 2 * 20) {
+                    val garde = historique.toByteArray().let { it.copyOfRange(it.size - 16000 * 2 * 10, it.size) }
+                    debutHistorique += historique.size() - garde.size
+                    historique.reset()
+                    historique.write(garde)
                 }
+                // On ne se fie qu'au résultat final d'une phrase : les résultats partiels voient « gemini » partout.
+                if (!rec.acceptWaveForm(tampon, n)) continue
+                val reveil = analyser(JSONObject(rec.result).optJSONArray("result")) ?: continue
+                Log.i(TAG, "Mot de réveil entendu : ${reveil.first}")
+                // La suite de la phrase, déjà prononcée, vient de l'historique (après la fin du mot de réveil).
+                val depuis = ((reveil.second * 16000).toLong() * 2 - debutHistorique).coerceIn(0, historique.size().toLong()).toInt()
+                synchronized(suite) {
+                    suite.reset()
+                    val h = historique.toByteArray()
+                    suite.write(h, depuis, h.size - depuis)
+                }
+                emettre("detecte", JSONObject().put("qui", reveil.first))
+                // Gemini prend la suite de la phrase ; pour Muse, on libère le micro (l'app Muse le prend).
+                if (reveil.first == "gemini") capture = true else break
             }
         } finally {
             ecoute = false

@@ -661,14 +661,14 @@ function Assistant() {
 function libelleReveil(e: EtatReveil): string {
   switch (e.etat) {
     case "telechargement":
-      return `Dis « Gemini » pour l'appeler. Téléchargement du modèle français : ${e.progression ?? 0} %`;
+      return `Dis « hey Gemini » ou « hey Muse ». Téléchargement du modèle français : ${e.progression ?? 0} %`;
     case "ecoute":
     case "detecte":
-      return "Dis « Gemini » pour l'appeler. À l'écoute, sur le Portal seulement : rien ne part sur Internet";
+      return "Dis « hey Gemini » ou « hey Muse ». À l'écoute, sur le Portal seulement : rien ne part sur Internet";
     case "erreur":
-      return `Dis « Gemini » pour l'appeler. Indisponible : ${e.message ?? "erreur"}`;
+      return `Dis « hey Gemini » ou « hey Muse ». Indisponible : ${e.message ?? "erreur"}`;
     default:
-      return "Dis « Gemini » pour l'appeler, sans toucher l'écran";
+      return "Dis « hey Gemini » ou « hey Muse », sans toucher l'écran";
   }
 }
 

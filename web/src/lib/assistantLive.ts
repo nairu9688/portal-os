@@ -526,10 +526,12 @@ export interface EtatReveil {
 export const reveil = memoire<EtatReveil>({ etat: "arrete" });
 
 on("reveil", (charge) => {
-  const r = charge as EtatReveil;
+  const r = charge as EtatReveil & { qui?: string };
   reveil.set(r);
-  // Le mot a été entendu : on ouvre l'assistant (il reçoit aussi la suite de la phrase déjà dite).
-  if (r.etat === "detecte" && !assistant.get().ouvert) ouvrirAssistant();
+  if (r.etat !== "detecte") return;
+  // « Hey Muse » : appel vocal dans l'app Muse. « Hey Gemini » : notre assistant, qui reçoit aussi la suite de la phrase.
+  if (r.qui === "muse") bridge.museAppel();
+  else if (!assistant.get().ouvert) ouvrirAssistant();
 });
 
 /** Le modèle français connaît « gemini » ; un autre nom n'est écouté que s'il est dans son vocabulaire. */
@@ -539,6 +541,6 @@ export function appliquerMotReveil() {
     bridge.reveilDesactiver();
     return;
   }
-  const mots = Array.from(new Set(["gemini", nom.trim().toLowerCase()].filter(Boolean)));
+  const mots = Array.from(new Set(["gemini", "muse", nom.trim().toLowerCase()].filter(Boolean)));
   bridge.reveilActiver(mots);
 }
