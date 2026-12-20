@@ -141,7 +141,7 @@ function Pages({ portrait }: { portrait: boolean }) {
         </div>
       </div>
       {pages.length > 1 && (
-        <div className="absolute -bottom-[31px] left-1/2 flex -translate-x-1/2" data-testid="points-pages">
+        <div className="absolute -bottom-[36px] portrait:-bottom-[32px] left-1/2 flex -translate-x-1/2" data-testid="points-pages">
           {pages.map((_, k) => (
             <button
               key={k}
