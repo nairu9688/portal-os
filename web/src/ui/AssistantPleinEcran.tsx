@@ -17,7 +17,7 @@ const LIBELLE: Record<Phase, string> = {
 
 /** Petite étoile de Gemini (bouton de la barre du haut) : le logo officiel. */
 export function EtoileMini({ taille = 22 }: { taille?: number }) {
-  return <img src={logoGemini} width={taille} height={taille} alt="" aria-hidden draggable={false} />;
+  return <img src={logoGemini} width={taille} height={taille} alt="" aria-hidden draggable={false} className="block flex-none self-center" style={{ marginTop: -2 }} />;
 }
 
 /**
