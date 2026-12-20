@@ -81,6 +81,18 @@ await etape("glisser un widget depuis la bibliothèque vers la zone de dépôt",
   assert.ok(d.some((p) => p.kind === "pomodoro"));
 });
 
+await etape("toucher un widget de la bibliothèque ouvre son aperçu", async () => {
+  await page.getByPlaceholder("Rechercher un widget").fill("musique");
+  await page.getByTestId("biblio-musique").click();
+  const apercu = page.getByTestId("apercu-widget");
+  await apercu.waitFor();
+  await apercu.getByRole("tab", { name: "Grand" }).click();
+  assert.ok((await apercu.getByTestId("apercu-ajouter").textContent()).includes("Grand"));
+  await page.getByRole("button", { name: "Fermer l'aperçu" }).click();
+  assert.equal(await apercu.count(), 0);
+  await page.getByPlaceholder("Rechercher un widget").fill("");
+});
+
 await etape("Terminé : la disposition est conservée après rechargement", async () => {
   await page.getByTestId("termine").click();
   const avant = await disposition();

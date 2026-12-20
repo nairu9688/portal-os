@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { Check, Minus, Plus, Search } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Minus, Plus, Search, X } from "lucide-react";
 import { disposition, navigation, scene } from "../lib/etat";
 import { memoire } from "../lib/store";
 import { ajouter, deplacer, deposer, pagesSuivantes, recaler, redimensionner, retirer, SPANS, versPortrait } from "../lib/layout";
 import type { Categorie, Placement, Taille, WidgetKind } from "../lib/types";
 import { DIMENSIONS, Widget } from "../widgets/Widget";
 import { CATEGORIES, INITIALE_TAILLE, LIBELLE_TAILLE, REGISTRE, WIDGETS } from "../widgets/registry";
-import { Bouton, cx, Segments } from "../ui/base";
+import { Bouton, BoutonRond, cx, Segments } from "../ui/base";
 
 const PAS_X = 289 + 20;
 const PAS_Y = 290 + 20;
@@ -173,6 +173,7 @@ function Editeur() {
   const [selection, setSelection] = useState<string | null>(layout[0]?.id ?? null);
   const [glisse, setGlisse] = useState<Glisse | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [apercu, setApercu] = useState<WidgetKind | null>(null);
   const grilleRef = useRef<HTMLDivElement>(null);
   const depotRef = useRef<HTMLDivElement>(null);
 
@@ -239,6 +240,8 @@ function Editeur() {
     setGlisse(null);
     if (!g.demarre) {
       if (g.type === "deplacer") setSelection(g.id);
+      // Un simple toucher dans la bibliothèque ouvre l'aperçu du widget.
+      if (g.type === "nouveau") setApercu(g.kind);
       return;
     }
     if (g.type === "deplacer" && cible) appliquer(deplacer(layout, g.id, cible.col, cible.row), "Pas de place à cet endroit.");
@@ -250,20 +253,21 @@ function Editeur() {
     }
   };
 
-  const ajouterWidget = (kind: WidgetKind) => {
+  /** Ajoute un widget : dans la taille demandée si elle tient, sinon moyen, petit puis grand. */
+  const ajouterWidget = (kind: WidgetKind, taille?: Taille): boolean => {
     const def = REGISTRE[kind];
-    // On essaie la taille par défaut, puis des tailles plus petites.
-    const ordre: Taille[] = ["moyen", "petit", "grand"].filter((t) => def.tailles.includes(t as Taille)) as Taille[];
+    const ordre = [taille, "moyen", "petit", "grand"].filter((t, i, a) => t && def.tailles.includes(t as Taille) && a.indexOf(t) === i) as Taille[];
     for (const t of ordre) {
       const l = ajouter(layout, kind, t);
       if (l) {
         disposition.set(l);
         setSelection(l[l.length - 1].id);
-        setMessage(null);
-        return;
+        setMessage(t === taille || !taille ? null : `Pas de place en ${LIBELLE_TAILLE[taille]} : ajouté en ${LIBELLE_TAILLE[t]}.`);
+        return true;
       }
     }
     setMessage("Plus de place : retire ou réduis un widget.");
+    return false;
   };
 
   const terminer = () => navigation.set((n) => ({ ...n, modifier: false }));
@@ -352,13 +356,31 @@ function Editeur() {
 
       <Bibliotheque
         presents={new Set(layout.map((p) => p.kind))}
-        onAjouter={ajouterWidget}
+        onAjouter={(k) => ajouterWidget(k)}
+        onApercu={setApercu}
         onGlisser={(e, kind) => {
           const def = REGISTRE[kind];
           const taille: Taille = def.tailles.includes("moyen") ? "moyen" : def.tailles[0];
           debutGlisse(e, { type: "nouveau", kind, taille, x: e.clientX, y: e.clientY, demarre: false, depart: { x: e.clientX, y: e.clientY } });
         }}
       />
+
+      {apercu && (
+        <ApercuWidget
+          kind={apercu}
+          present={layout.some((p) => p.kind === apercu)}
+          message={message}
+          onChanger={(k) => {
+            setMessage(null);
+            setApercu(k);
+          }}
+          onFermer={() => {
+            setMessage(null);
+            setApercu(null);
+          }}
+          onAjouter={(t) => ajouterWidget(apercu, t) && setApercu(null)}
+        />
+      )}
 
       {glisse?.type === "nouveau" && glisse.demarre && (
         <div className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white px-5 py-3 text-[18px] font-semibold text-encre shadow-xl" style={{ left: glisse.x, top: glisse.y }}>
@@ -376,13 +398,17 @@ function Editeur() {
 function Bibliotheque({
   presents,
   onAjouter,
+  onApercu,
   onGlisser,
 }: {
   presents: Set<WidgetKind>;
   onAjouter: (k: WidgetKind) => void;
+  onApercu: (k: WidgetKind) => void;
   onGlisser: (e: RPointerEvent, k: WidgetKind) => void;
 }) {
   const [recherche, setRecherche] = useState("");
+  // Où le doigt s'est posé, et si le widget était déjà présent à ce moment-là.
+  const appui = useRef<{ x: number; y: number; deja: boolean } | null>(null);
   const [categorie, setCategorie] = useState<Categorie | "Tout">("Tout");
   const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const liste = WIDGETS.filter((w) => (categorie === "Tout" || w.categorie === categorie) && norm(w.nom + " " + w.categorie).includes(norm(recherche)));
@@ -412,7 +438,14 @@ function Bibliotheque({
             <div
               key={w.kind}
               className="creux flex touch-none items-center gap-4 rounded-[22px] p-3"
-              onPointerDown={(e) => !deja && onGlisser(e, w.kind)}
+              onPointerDown={(e) => {
+                appui.current = { x: e.clientX, y: e.clientY, deja };
+                if (!deja) onGlisser(e, w.kind);
+              }}
+              onClick={(e) => {
+                const a = appui.current;
+                if (a?.deja && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 10) onApercu(w.kind);
+              }}
               data-testid={`biblio-${w.kind}`}
             >
               <span className="flex h-[48px] w-[48px] flex-none items-center justify-center rounded-[14px] text-[18px] font-bold text-white" style={{ background: w.couleur }}>
@@ -420,7 +453,9 @@ function Bibliotheque({
               </span>
               <div className="flex min-w-0 grow flex-col">
                 <span className="truncate text-[20px] font-semibold leading-[26px]">{w.nom}</span>
-                <span className="texte-2 text-[17px] leading-[22px]">{w.tailles.map((t) => INITIALE_TAILLE[t]).join(" · ")}</span>
+                <span className="texte-2 text-[17px] leading-[22px]">
+                  {w.tailles.map((t) => INITIALE_TAILLE[t]).join(" · ")} · Touche pour l'aperçu
+                </span>
               </div>
               <button
                 aria-label={deja ? `${w.nom} est déjà sur l'accueil` : `Ajouter ${w.nom}`}
@@ -437,5 +472,101 @@ function Bibliotheque({
         {!liste.length && <p className="texte-2 p-4 text-[19px]">Aucun widget ne correspond.</p>}
       </div>
     </aside>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Aperçu d'un widget avant de l'ajouter                               */
+/* ------------------------------------------------------------------ */
+
+function ApercuWidget({
+  kind,
+  present,
+  message,
+  onChanger,
+  onFermer,
+  onAjouter,
+}: {
+  kind: WidgetKind;
+  present: boolean;
+  message: string | null;
+  onChanger: (k: WidgetKind) => void;
+  onFermer: () => void;
+  onAjouter: (t: Taille) => void;
+}) {
+  const def = REGISTRE[kind];
+  const [taille, setTaille] = useState<Taille>(def.tailles.includes("moyen") ? "moyen" : def.tailles[0]);
+  const i = WIDGETS.findIndex((w) => w.kind === kind);
+  const voisin = (pas: number) => {
+    const w = WIDGETS[(i + pas + WIDGETS.length) % WIDGETS.length];
+    setTaille(w.tailles.includes("moyen") ? "moyen" : w.tailles[0]);
+    onChanger(w.kind);
+  };
+  const [l, h] = DIMENSIONS[taille];
+  // La zone d'aperçu fait 640 × 560 : le Grand (598 × 600) est légèrement réduit.
+  const echelle = Math.min(1, 600 / l, 540 / h);
+
+  return (
+    <div
+      className="absolute inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-xl"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={onFermer}
+      data-testid="apercu-widget"
+    >
+      <div className="panneau flex h-[680px] w-[1180px] gap-8 p-8" onClick={(e) => e.stopPropagation()}>
+        <div className="creux flex w-[660px] flex-none items-center justify-center rounded-[32px]">
+          <div style={{ width: l * echelle, height: h * echelle }}>
+            <div className="origin-top-left" style={{ width: l, height: h, transform: `scale(${echelle})` }}>
+              <Widget key={kind + taille} kind={kind} taille={taille} apercu />
+            </div>
+          </div>
+        </div>
+        <div className="flex min-w-0 grow flex-col gap-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-1">
+              <span className="texte-2 text-[18px] font-semibold uppercase tracking-[0.08em]">{def.categorie}</span>
+              <h2 className="text-[32px] font-bold leading-[38px]">{def.nom}</h2>
+            </div>
+            <BoutonRond label="Fermer l'aperçu" onClick={onFermer}>
+              <X size={28} strokeWidth={1.75} />
+            </BoutonRond>
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="texte-2 text-[18px]">Taille</span>
+            {def.tailles.length > 1 ? (
+              <Segments options={def.tailles.map((t) => ({ valeur: t, libelle: LIBELLE_TAILLE[t] }))} valeur={taille} onChange={setTaille} className="self-start" />
+            ) : (
+              <span className="text-[20px] font-semibold">{LIBELLE_TAILLE[taille]} uniquement</span>
+            )}
+          </div>
+          <p className="texte-2 text-[19px] leading-[27px]">
+            {present
+              ? "Ce widget est déjà sur ta page d'accueil. Touche-le dans la grille pour changer sa taille."
+              : "L'aperçu montre le widget avec tes vraies données, tel qu'il apparaîtra sur l'accueil."}
+          </p>
+          {message && !present && (
+            <p className="rounded-[20px] bg-[#E5484D]/25 px-5 py-4 text-[19px] leading-[27px]" role="alert">
+              {message} Il reste visible sur les pages suivantes de l'accueil.
+            </p>
+          )}
+          <div className="mt-auto flex flex-col gap-4">
+            <Bouton variante="plein" disabled={present} onClick={() => onAjouter(taille)} icone={present ? <Check size={24} /> : <Plus size={24} />} className="h-[64px] text-[20px]" testId="apercu-ajouter">
+              {present ? "Déjà sur l'accueil" : `Ajouter en ${LIBELLE_TAILLE[taille]}`}
+            </Bouton>
+            <div className="flex items-center justify-between">
+              <BoutonRond label="Widget précédent" onClick={() => voisin(-1)}>
+                <ChevronLeft size={28} strokeWidth={1.75} />
+              </BoutonRond>
+              <span className="texte-2 text-[18px]">
+                {i + 1} sur {WIDGETS.length}
+              </span>
+              <BoutonRond label="Widget suivant" onClick={() => voisin(1)}>
+                <ChevronRight size={28} strokeWidth={1.75} />
+              </BoutonRond>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
