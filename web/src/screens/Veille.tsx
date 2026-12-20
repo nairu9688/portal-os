@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { CalendarDays, Droplets, Images, Pause, Play, SkipBack, SkipForward, Thermometer, Wind } from "lucide-react";
+import { CalendarDays, Droplets, Images, Maximize2, Music2, Pause, Play, Shuffle, SkipBack, SkipForward, Thermometer, Wind } from "lucide-react";
 import { bridge, type MediaState } from "../lib/bridge";
 import { reglages, scene } from "../lib/etat";
 import { useMaintenant } from "../lib/horloge";
@@ -9,7 +9,7 @@ import { ligneCourante } from "../lib/lrc";
 import { familleMeteo, libelleMeteo, useMeteo } from "../lib/meteo";
 import { useAgenda } from "../lib/sources";
 import { dateLongue, heure2, minSec } from "../lib/temps";
-import { dansPlage, estPortrait, useDiaporama, usePhotosVeille, veilleReglages, type ModeVeille, type PhotoVeille } from "../lib/veille";
+import { dansPlage, estPortrait, forcageVeille, STYLES_ALTERNES, useDiaporama, usePhotosVeille, veilleReglages, type ModeVeille, type PhotoVeille } from "../lib/veille";
 import { Cadran } from "../ui/Cadran";
 import { cx } from "../ui/base";
 import { IconeMeteo } from "../widgets/infos";
@@ -17,37 +17,124 @@ import { Pochette } from "../widgets/medias";
 
 const ombre: CSSProperties = { textShadow: "0 2px 12px rgba(0,0,0,0.45)" };
 
-/** Mode réellement affiché : la musique et la nuit peuvent prendre la main sur le mode choisi. */
+/** Mode réellement affiché : la nuit, le mode invités et la musique peuvent prendre la main. */
 export function useModeVeille(force?: ModeVeille): ModeVeille {
   const v = veilleReglages.use();
   const media = useMedia();
+  const forcage = forcageVeille.use();
   const maintenant = useMaintenant();
   if (force) return force;
   if (v.nuitAuto && dansPlage(maintenant, v.nuitDebut, v.nuitFin)) return "nuit";
-  if (v.musiqueAuto && media?.enLecture && v.mode !== "galerie") return "musique";
+  if (v.photosMasquees) return "sans-photo";
+  if (forcage && media?.enLecture) return forcage;
+  if (v.musiqueAuto && media?.enLecture && v.mode !== "alterner" && v.mode !== "galerie") return "musique";
   return v.mode;
+}
+
+function rendu(mode: ModeVeille, opts: { sansMusique?: boolean } = {}): ReactNode {
+  switch (mode) {
+    case "alterner":
+      return <Alterner />;
+    case "sans-photo":
+      return <SansPhoto />;
+    case "galerie":
+      return <Galerie sansMusique={opts.sansMusique} />;
+    case "cadre":
+      return <Cadre />;
+    case "diptyque":
+      return <Diptyque />;
+    case "mosaique":
+      return <Mosaique />;
+    case "kenburns":
+      return <Travelling />;
+    case "horloge":
+      return <GrandeHorloge />;
+    case "polaroid":
+      return <Polaroids />;
+    case "magazine":
+      return <Magazine />;
+    case "magazine-sombre":
+      return <Magazine sombre />;
+    case "pellicule":
+      return <Pellicule />;
+    case "hublot":
+      return <Hublot />;
+    case "tableau":
+      return <Tableau />;
+    case "musique":
+      return <Musique />;
+    case "nuit":
+      return <Nuit />;
+  }
 }
 
 export function Veille({ mode: force, onQuitter }: { mode?: ModeVeille; onQuitter?: () => void }) {
   const mode = useModeVeille(force);
-  const contenu: Record<ModeVeille, ReactNode> = {
-    galerie: <Galerie />,
-    cadre: <Cadre />,
-    diptyque: <Diptyque />,
-    mosaique: <Mosaique />,
-    kenburns: <Travelling />,
-    horloge: <GrandeHorloge />,
-    polaroid: <Polaroids />,
-    magazine: <Magazine />,
-    pellicule: <Pellicule />,
-    hublot: <Hublot />,
-    tableau: <Tableau />,
-    musique: <Musique />,
-    nuit: <Nuit />,
-  };
+  const forcage = forcageVeille.use();
+  const media = useMedia();
   return (
     <div className="absolute inset-0 z-[60] overflow-hidden bg-black text-white" data-testid="veille" data-mode={mode} onClick={onQuitter}>
-      {contenu[mode]}
+      {rendu(mode)}
+      {forcage && media?.enLecture && !force && (
+        <BoutonsVeille>
+          <BoutonVeille label="Revenir à l'alternance des styles" onClick={() => forcageVeille.set(null)}>
+            <Shuffle size={24} />
+          </BoutonVeille>
+        </BoutonsVeille>
+      )}
+    </div>
+  );
+}
+
+/** Petits boutons ronds en haut au centre de la veille (ne la referment pas). */
+function BoutonsVeille({ children }: { children: ReactNode }) {
+  return (
+    <div className="absolute left-1/2 top-6 z-10 flex -translate-x-1/2 gap-3" onClick={(e) => e.stopPropagation()}>
+      {children}
+    </div>
+  );
+}
+
+function BoutonVeille({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button aria-label={label} onClick={onClick} className="flex h-[56px] w-[56px] items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-xl" data-testid={label}>
+      {children}
+    </button>
+  );
+}
+
+/** « Tout alterner » : un style avec photos toutes les `dureeStyle` secondes. */
+function Alterner() {
+  const { dureeStyle } = veilleReglages.use();
+  const i = useDiaporama(STYLES_ALTERNES.length, dureeStyle);
+  const media = useMedia();
+  const mode = STYLES_ALTERNES[i];
+  return (
+    <>
+      <div key={mode} className="fondu-fond absolute inset-0">
+        {rendu(mode, { sansMusique: true })}
+      </div>
+      {media?.enLecture && (
+        <BoutonsVeille>
+          <BoutonVeille label="Afficher la musique avec les photos" onClick={() => forcageVeille.set("galerie")}>
+            <Music2 size={24} />
+          </BoutonVeille>
+          <BoutonVeille label="Musique en plein écran" onClick={() => forcageVeille.set("musique")}>
+            <Maximize2 size={22} />
+          </BoutonVeille>
+        </BoutonsVeille>
+      )}
+    </>
+  );
+}
+
+/** Mode invités : Magazine et Tableau de bord sans aucune photo, en alternance. */
+function SansPhoto() {
+  const { dureeStyle } = veilleReglages.use();
+  const i = useDiaporama(3, dureeStyle);
+  return (
+    <div key={i} className="fondu-fond absolute inset-0">
+      {i === 0 ? <Magazine sansPhoto /> : i === 1 ? <Tableau sansPhoto /> : <Magazine sansPhoto sombre />}
     </div>
   );
 }
@@ -219,7 +306,7 @@ function PanneauMusique({ media, className }: { media: MediaState; className?: s
 /* ------------------------------------------------------------------ */
 
 /** Inspiré de Kiosk Satellite : photo plein cadre, heure en haut à gauche, météo à droite, légende en bas. */
-function Galerie() {
+function Galerie({ sansMusique }: { sansMusique?: boolean }) {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
   const i = useDiaporama(photos.length, duree);
@@ -227,7 +314,7 @@ function Galerie() {
   const style = useStyleHorloge();
   const media = useMedia();
   const { portrait } = scene.use();
-  const avecMusique = !!media?.enLecture;
+  const avecMusique = !sansMusique && !!media?.enLecture;
   return (
     <div className={cx("absolute inset-0 flex", portrait && "flex-col")}>
       <div className="relative min-h-0 min-w-0 grow">
@@ -447,8 +534,8 @@ function Polaroids() {
   );
 }
 
-/** Mise en page de magazine : grande photo, colonne de texte en serif. */
-function Magazine() {
+/** Mise en page de magazine : grande photo (ou grande météo sans photo), colonne de texte en serif. */
+function Magazine({ sombre, sansPhoto }: { sombre?: boolean; sansPhoto?: boolean }) {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
   const i = useDiaporama(photos.length, duree);
@@ -456,25 +543,65 @@ function Magazine() {
   const m = useMeteo().data;
   const { portrait } = scene.use();
   const jour = dateLongue(maintenant).split(" ");
+  const c = sombre
+    ? { fond: "#14120F", texte: "#F1E9DC", doux: "#A89C8B", trait: "rgba(241,233,220,0.18)", panneau: "#1E1B17" }
+    : { fond: "#F4EFE6", texte: "#1d1a16", doux: "#8a7f70", trait: "rgba(29,26,22,0.2)", panneau: "#E9E1D3" };
+  const JOURS_ABR = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
   return (
-    <div className={cx("absolute inset-0 flex bg-[#F4EFE6] text-[#1d1a16]", portrait && "flex-col")}>
-      <div className={cx("relative overflow-hidden", portrait ? "h-[62%]" : "w-[62%]")}>
-        <Photo photo={photos[i]} forcerCouverture />
+    <div className={cx("absolute inset-0 flex", portrait && "flex-col")} style={{ background: c.fond, color: c.texte }}>
+      <div className={cx("relative overflow-hidden", portrait ? "h-[58%]" : "w-[60%]")} style={{ background: c.panneau }}>
+        {sansPhoto ? (
+          m ? (
+            <div className="absolute inset-0 flex flex-col justify-between p-12">
+              <span className="text-[17px] font-semibold uppercase tracking-[0.3em]" style={{ color: c.doux }}>
+                Le temps à Versailles
+              </span>
+              <div className="flex items-end gap-6">
+                <span className="font-serif-ed text-[220px] leading-[180px]">{m.temperature}°</span>
+                <span className="mb-4 flex flex-col">
+                  <span className="font-serif-ed text-[44px] italic leading-[48px]">{libelleMeteo(m.code)}</span>
+                  <span className="text-[20px]" style={{ color: c.doux }}>
+                    ressenti {m.ressenti}° · vent {m.vent} km/h
+                  </span>
+                </span>
+              </div>
+              <div className="flex justify-between border-t pt-5" style={{ borderColor: c.trait }}>
+                {m.jours.slice(0, 5).map((j) => (
+                  <div key={j.date} className="flex flex-col items-center gap-2">
+                    <span className="text-[18px] font-semibold uppercase tracking-[0.1em]" style={{ color: c.doux }}>
+                      {JOURS_ABR[new Date(j.date).getDay()]}
+                    </span>
+                    <IconeMeteo famille={familleMeteo(j.code)} taille={34} />
+                    <span className="font-serif-ed text-[30px]">
+                      {j.max}° <span style={{ color: c.doux }}>{j.min}°</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null
+        ) : (
+          <Photo photo={photos[i]} forcerCouverture />
+        )}
       </div>
       <div className={cx("flex grow flex-col justify-between", portrait ? "px-12 py-10" : "px-12 py-12")}>
         <div className="flex flex-col">
-          <span className="text-[17px] font-semibold uppercase tracking-[0.3em] text-[#8a7f70]">{jour[0]}</span>
+          <span className="text-[17px] font-semibold uppercase tracking-[0.3em]" style={{ color: c.doux }}>
+            {jour[0]}
+          </span>
           <span className="font-serif-ed text-[150px] leading-[130px]">{jour[1]}</span>
           <span className="font-serif-ed text-[40px] italic leading-[44px]">{jour.slice(2).join(" ")}</span>
         </div>
         <div className="flex flex-col gap-3">
           <span className="font-serif-ed text-[96px] leading-[90px]">{heure2(maintenant)}</span>
-          {m && (
-            <span className="border-t border-[#1d1a16]/20 pt-3 text-[20px] font-medium text-[#4a4339]">
+          {m && !sansPhoto && (
+            <span className="border-t pt-3 text-[20px] font-medium" style={{ borderColor: c.trait, color: c.doux }}>
               {m.temperature}° · {libelleMeteo(m.code)} · {m.min}° / {m.max}°
             </span>
           )}
-          <ProchainRdv className="!opacity-100 text-[#4a4339]" />
+          <span style={{ color: c.doux }}>
+            <ProchainRdv className="!opacity-100" />
+          </span>
         </div>
       </div>
     </div>
@@ -556,7 +683,7 @@ function Hublot() {
 }
 
 /** Tout d'un coup d'œil : heure, agenda du jour, météo des prochains jours et une photo. */
-function Tableau() {
+function Tableau({ sansPhoto }: { sansPhoto?: boolean }) {
   const photos = usePhotosVeille();
   const { duree } = veilleReglages.use();
   const i = useDiaporama(photos.length, duree);
@@ -573,8 +700,8 @@ function Tableau() {
         <Cadran date={maintenant} style={style} taille={style === "flip" ? 52 : 92} />
         <span className="text-[22px] font-semibold">{dateLongue(maintenant)}</span>
       </div>
-      <div className={cx("relative overflow-hidden rounded-[26px]", portrait ? "col-span-2 row-start-3" : "col-span-2 row-span-2")}>
-        <Photo photo={photos[i]} />
+      <div className={cx("relative overflow-hidden rounded-[26px]", portrait ? "col-span-2 row-start-3" : "col-span-2 row-span-2", sansPhoto && "bg-white/[0.07]")}>
+        {sansPhoto ? <PrevisionsGrandes /> : <Photo photo={photos[i]} />}
       </div>
       <div className="flex flex-col gap-3 rounded-[26px] bg-white/[0.07] p-7">
         <span className="texte-2 text-[18px] font-semibold uppercase tracking-[0.08em]">Aujourd'hui</span>
@@ -589,7 +716,7 @@ function Tableau() {
           <span className="texte-2 text-[20px]">Rien de prévu</span>
         )}
       </div>
-      {portrait && m && (
+      {portrait && m && !sansPhoto && (
         <div className="col-span-2 flex items-center justify-between rounded-[26px] bg-white/[0.07] px-7">
           {m.jours.slice(0, 5).map((j) => (
             <div key={j.date} className="flex flex-col items-center gap-1">
@@ -643,15 +770,89 @@ function Musique() {
   );
 }
 
-/** Fond noir, heure faiblement éclairée. */
+/** Météo du jour et des 4 jours suivants, en grand (Tableau de bord sans photo). */
+function PrevisionsGrandes() {
+  const m = useMeteo().data;
+  const JOURS_ABR = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+  if (!m) return null;
+  return (
+    <div className="flex h-full flex-col justify-between p-8">
+      <div className="flex items-center gap-6">
+        <IconeMeteo famille={familleMeteo(m.code)} taille={96} />
+        <div className="flex flex-col">
+          <span className="text-[88px] font-light leading-[88px]">{m.temperature}°</span>
+          <span className="text-[24px] font-semibold">{libelleMeteo(m.code)}</span>
+          <span className="texte-2 text-[19px]">
+            Ressenti {m.ressenti}° · {m.humidite} % · {m.vent} km/h
+          </span>
+        </div>
+      </div>
+      <div className="flex justify-between">
+        {m.jours.slice(0, 5).map((j) => (
+          <div key={j.date} className="flex flex-col items-center gap-2">
+            <span className="texte-2 text-[19px] font-semibold">{JOURS_ABR[new Date(j.date).getDay()]}</span>
+            <IconeMeteo famille={familleMeteo(j.code)} taille={40} />
+            <span className="text-[22px] font-semibold">
+              {j.max}° <span className="texte-2 font-normal">{j.min}°</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Fond noir, lueur ambrée : heure et date en grand, météo, et le planning du jour sur le côté. */
 function Nuit() {
   const maintenant = useMaintenant();
   const style = useStyleHorloge();
   const { portrait } = scene.use();
+  const m = useMeteo().data;
+  const { data } = useAgenda();
+  const evts = data?.evenements ?? [];
+  const couleur = "rgba(255,196,170,0.5)";
+  const doux = "rgba(255,196,170,0.3)";
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black" style={{ color: "rgba(255,190,170,0.42)" }}>
-      <Cadran date={maintenant} style={style === "neon" || style === "degrade" ? "fin" : style} taille={portrait ? 170 : 220} />
-      <span className="text-[22px] font-medium">{dateLongue(maintenant)}</span>
+    <div className={cx("absolute inset-0 flex bg-black", portrait ? "flex-col" : "")} style={{ color: couleur }}>
+      <div className={cx("flex flex-col items-center justify-center gap-5", portrait ? "h-[52%]" : "grow")}>
+        <Cadran date={maintenant} style={style === "neon" || style === "degrade" ? "fin" : style} taille={portrait ? 200 : 250} />
+        <span className="text-[34px] font-medium">{dateLongue(maintenant)}</span>
+        {m && (
+          <span className="flex items-center gap-3 text-[26px]" style={{ color: doux }}>
+            <IconeMeteo famille={familleMeteo(m.code)} taille={30} /> {m.temperature}° · {libelleMeteo(m.code)} · {m.min}° / {m.max}°
+          </span>
+        )}
+      </div>
+      <div className={cx("flex flex-col gap-1 border-white/10", portrait ? "mx-12 border-t pt-6" : "my-12 mr-12 w-[360px] flex-none border-l pl-10")}>
+        <span className="mb-3 text-[18px] font-semibold uppercase tracking-[0.12em]" style={{ color: doux }}>
+          Aujourd'hui
+        </span>
+        {evts.length ? (
+          evts.map((e) => {
+            const fini = e.fin <= maintenant;
+            const enCours = e.debut <= maintenant && !fini;
+            return (
+              <div key={e.id} className="flex gap-4 py-2" style={{ opacity: fini ? 0.45 : 1 }}>
+                <span className="w-[64px] flex-none text-[22px] tabular-nums">{heure2(e.debut)}</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-[22px] font-semibold" style={{ color: enCours ? "rgba(255,210,185,0.75)" : couleur }}>
+                    {e.titre}
+                  </span>
+                  {e.lieu && (
+                    <span className="truncate text-[18px]" style={{ color: doux }}>
+                      {e.lieu}
+                    </span>
+                  )}
+                </span>
+              </div>
+            );
+          })
+        ) : (
+          <span className="text-[22px]" style={{ color: doux }}>
+            Rien de prévu
+          </span>
+        )}
+      </div>
     </div>
   );
 }

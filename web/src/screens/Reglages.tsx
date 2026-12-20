@@ -6,6 +6,7 @@ import { invaliderRessource } from "../lib/ressource";
 import { useMaintenant } from "../lib/horloge";
 import { INFOS_HORLOGE, STYLES_HORLOGE, STYLES_RONDS, styleValide } from "../lib/horloges";
 import { Cadran } from "../ui/Cadran";
+import { ONGLETS_POSSIBLES } from "../ui/Chrome";
 import { uid } from "../lib/store";
 import type { IA } from "../lib/types";
 import { Bouton, BoutonRond, cx, EnTete, Interrupteur, Panneau, Segments } from "../ui/base";
@@ -311,10 +312,37 @@ function ChoixHorloge() {
   );
 }
 
+function ChoixOnglets() {
+  const r = reglages.use();
+  return (
+    <div className="flex flex-col gap-3 border-b border-white/10 py-4">
+      <span className="text-[21px] font-semibold">Barre du bas</span>
+      <span className="texte-2 text-[18px]">Les écrans à garder sous la main. Accueil est toujours là ; Now Playing s'ouvre depuis le mini-lecteur.</span>
+      <div className="flex flex-wrap gap-2">
+        {ONGLETS_POSSIBLES.filter((o) => o.ecran !== "accueil").map((o) => {
+          const actif = r.onglets.includes(o.ecran);
+          return (
+            <button
+              key={o.ecran}
+              aria-pressed={actif}
+              data-testid={`onglet-${o.ecran}`}
+              onClick={() => maj({ onglets: actif ? r.onglets.filter((e) => e !== o.ecran) : [...r.onglets, o.ecran] })}
+              className={cx("appui min-h-[56px] rounded-full px-6 text-[19px] font-semibold", actif ? "bg-white text-encre" : "creux")}
+            >
+              {o.libelle}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function Accueil() {
   const r = reglages.use();
   return (
     <>
+      <ChoixOnglets />
       <ChoixHorloge />
       <Ligne titre="Disposition des widgets" texte="Ajoute, retire, déplace et redimensionne les widgets">
         <Bouton
@@ -491,6 +519,51 @@ function useEme() {
   return etat;
 }
 
+/** Sauvegarde de tous les réglages dans un fichier, et restauration. */
+function Sauvegarde() {
+  const [message, setMessage] = useState("");
+  const exporter = () => {
+    const contenu = JSON.stringify({ app: "Portal OS", version: 1, date: new Date().toISOString(), reglages: JSON.parse(bridge.exporterReglages()) }, null, 2);
+    const jour = new Date().toISOString().slice(0, 10);
+    setMessage(bridge.enregistrerTelechargement(`portal-os-sauvegarde-${jour}.json`, contenu) ? `Enregistré dans Téléchargements : portal-os-sauvegarde-${jour}.json` : "Échec de l'enregistrement.");
+  };
+  const importer = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.app !== "Portal OS" || typeof j.reglages !== "object") throw new Error();
+      if (!bridge.importerReglages(JSON.stringify(j.reglages))) throw new Error();
+      setMessage("Réglages restaurés. Redémarrage de l'interface…");
+      setTimeout(() => location.reload(), 1200);
+    } catch {
+      setMessage("Ce fichier n'est pas une sauvegarde de Portal OS.");
+    }
+  };
+  return (
+    <>
+      <Ligne titre="Sauvegarde" texte="Thème, fonds, disposition, horloge, veille, routines, sources, paroles… dans un fichier du dossier Téléchargements">
+        <Bouton onClick={exporter} testId="exporter-reglages">
+          Exporter
+        </Bouton>
+        <label className="capsule appui relative flex min-h-[56px] cursor-pointer items-center px-6 text-[18px] font-semibold">
+          Restaurer
+          <input
+            type="file"
+            accept="application/json,.json"
+            aria-label="Restaurer une sauvegarde"
+            className="absolute inset-0 cursor-pointer opacity-0"
+            onChange={(e) => {
+              void importer(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      </Ligne>
+      {message && <p className="texte-2 py-2 text-[18px]">{message}</p>}
+    </>
+  );
+}
+
 /** Aller-retour avec l'interface Portal de Meta. */
 function InterfacePortal() {
   const accueils = bridge.autresAccueils();
@@ -539,6 +612,7 @@ function Appareil() {
     <>
       {!estSurAppareil && <p className="texte-2 pb-3 text-[18px]">Aperçu dans un navigateur : valeurs simulées.</p>}
       <InterfacePortal />
+      <Sauvegarde />
       {lignes.map(([t, v]) => (
         <Ligne key={t} titre={t} texte={v} />
       ))}

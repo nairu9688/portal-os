@@ -52,36 +52,49 @@ export function BarreHaut() {
   );
 }
 
-const ONGLETS: { ecran: Ecran; libelle: string }[] = [
+/** Onglets possibles de la barre du bas, dans leur ordre d'affichage. */
+export const ONGLETS_POSSIBLES: { ecran: Ecran; libelle: string }[] = [
   { ecran: "accueil", libelle: "Accueil" },
-  { ecran: "apps", libelle: "Apps" },
+  { ecran: "agenda", libelle: "Agenda" },
+  { ecran: "brief", libelle: "Brief" },
+  { ecran: "espanol", libelle: "Español" },
+  { ecran: "prepa", libelle: "Prépa" },
+  { ecran: "routines", libelle: "Routines" },
   { ecran: "watch", libelle: "Watch" },
+  { ecran: "apps", libelle: "Apps" },
 ];
 
 export function BarreBas() {
   const { ecran } = navigation.use();
   const { portrait } = scene.use();
+  const { onglets } = reglages.use();
+  // Beaucoup d'onglets ou écran vertical : on resserre.
+  const serre = portrait || onglets.length > 5;
   const media = useMedia();
   return (
-    <div className="flex flex-none items-center justify-center gap-4" data-testid="barre-bas">
-      <BoutonRond label="Mode nuit" taille={64} className="capsule" onClick={() => activerNuit(true)}>
+    <div className={cx("flex flex-none items-center justify-center", portrait ? "gap-2" : "gap-4")} data-testid="barre-bas">
+      <BoutonRond label="Mode nuit" taille={portrait ? 56 : 64} className="capsule" onClick={() => activerNuit(true)}>
         <Moon size={26} strokeWidth={1.75} />
       </BoutonRond>
       <BoutonCentre />
       <nav className="capsule flex items-center gap-1 p-1.5">
-        {ONGLETS.map((o) => (
+        {ONGLETS_POSSIBLES.filter((o) => o.ecran === "accueil" || onglets.includes(o.ecran)).map((o) => (
           <button
             key={o.ecran}
             onClick={() => aller(o.ecran)}
             aria-current={ecran === o.ecran ? "page" : undefined}
-            className={cx("appui rounded-full px-7 py-[14px] text-[19px] leading-[24px]", ecran === o.ecran ? "bg-white font-semibold text-encre" : "font-medium")}
+            className={cx(
+              "appui rounded-full py-[14px] leading-[24px]",
+              portrait ? "px-3 text-[18px]" : serre ? "px-4 text-[19px]" : "px-6 text-[19px]",
+              ecran === o.ecran ? "bg-white font-semibold text-encre" : "font-medium",
+            )}
           >
             {o.libelle}
           </button>
         ))}
       </nav>
       {media && ecran !== "musique" && (
-        <div className="capsule apparition flex items-center gap-4 py-1.5 pl-1.5 pr-2" data-testid="mini-lecteur">
+        <div className={cx("capsule apparition flex items-center gap-4 py-1.5 pl-1.5", portrait ? "pr-1.5" : "pr-2")} data-testid="mini-lecteur">
           <button className="flex items-center gap-4 text-left" onClick={() => aller("musique")}>
             <span className="overflow-hidden rounded-full">
               <Pochette media={media} taille={52} rayon={26} />
@@ -91,9 +104,11 @@ export function BarreBas() {
               <span className="texte-2 truncate text-[17px] leading-[20px]">{media.source}</span>
             </span>
           </button>
-          <BoutonRond label={media.enLecture ? "Pause" : "Lecture"} taille={56} className="!bg-transparent !border-0 !shadow-none" onClick={() => bridge.mediaCommand("toggle")}>
-            {media.enLecture ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
-          </BoutonRond>
+          {!portrait && (
+            <BoutonRond label={media.enLecture ? "Pause" : "Lecture"} taille={56} className="!bg-transparent !border-0 !shadow-none" onClick={() => bridge.mediaCommand("toggle")}>
+              {media.enLecture ? <Pause size={26} fill="currentColor" /> : <Play size={26} fill="currentColor" />}
+            </BoutonRond>
+          )}
         </div>
       )}
     </div>

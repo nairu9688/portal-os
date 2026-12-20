@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeftRight, Bluetooth, BluetoothOff, Lock, Moon, RotateCw, Settings2, SlidersHorizontal, Sun, Volume1, Volume2, VolumeX, Wifi, WifiOff, X } from "lucide-react";
+import { ArrowLeftRight, Bluetooth, Eye, EyeOff, BluetoothOff, Lock, Moon, RotateCw, Settings2, SlidersHorizontal, Sun, Volume1, Volume2, VolumeX, Wifi, WifiOff, X } from "lucide-react";
 import { bridge, on, type Controles } from "../lib/bridge";
-import { activerNuit, aller, reglages } from "../lib/etat";
+import { activerNuit, aller, reglages, scene } from "../lib/etat";
 import { useMedia } from "../lib/media";
 import { memoire } from "../lib/store";
+import { veilleReglages } from "../lib/veille";
 import { Commandes, Pochette } from "../widgets/medias";
 import { BoutonRond, cx } from "./base";
 
@@ -19,8 +20,9 @@ function useControles() {
 /** Le rond à côté de la barre du bas. */
 export function BoutonCentre() {
   const ouvert = centreOuvert.use();
+  const { portrait } = scene.use();
   return (
-    <BoutonRond label="Centre de contrôle" taille={64} className={cx("capsule", ouvert && "!bg-white !text-encre")} onClick={() => centreOuvert.set(!ouvert)}>
+    <BoutonRond label="Centre de contrôle" taille={portrait ? 56 : 64} className={cx("capsule", ouvert && "!bg-white !text-encre")} onClick={() => centreOuvert.set(!ouvert)}>
       <SlidersHorizontal size={26} strokeWidth={1.75} />
     </BoutonRond>
   );
@@ -87,6 +89,7 @@ export function CentreControle() {
   const [c, setC] = useControles();
   const r = reglages.use();
   const media = useMedia();
+  const veille = veilleReglages.use();
 
   // Relit l'état à chaque ouverture (Wi-Fi, luminosité changés ailleurs).
   useEffect(() => {
@@ -141,6 +144,14 @@ export function CentreControle() {
               reglages.set((x) => ({ ...x, orientation }));
               bridge.setOrientation(orientation);
             }}
+          />
+          <Tuile
+            testId="tuile-invites"
+            actif={veille.photosMasquees}
+            icone={veille.photosMasquees ? <EyeOff size={22} /> : <Eye size={22} />}
+            titre="Photos"
+            detail={veille.photosMasquees ? "Masquées" : "Visibles"}
+            onClick={() => veilleReglages.set((v) => ({ ...v, photosMasquees: !v.photosMasquees }))}
           />
           <Tuile
             testId="tuile-nuit"

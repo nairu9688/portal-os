@@ -76,13 +76,15 @@ class MainActivity : Activity() {
                 ): Boolean {
                     choixFichier?.onReceiveValue(null)
                     choixFichier = callback
+                    // Photos par défaut ; fichier de sauvegarde quand la page demande du JSON.
+                    val json = params.acceptTypes.any { it.contains("json") }
                     val intent = Intent(Intent.ACTION_GET_CONTENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("image/*")
+                        .setType(if (json) "*/*" else "image/*")
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
                     return try {
                         @Suppress("DEPRECATION")
-                        startActivityForResult(Intent.createChooser(intent, "Choisir une photo"), CHOIX_PHOTO)
+                        startActivityForResult(Intent.createChooser(intent, if (json) "Choisir la sauvegarde" else "Choisir une photo"), CHOIX_PHOTO)
                         true
                     } catch (e: Exception) {
                         Log.w(TAG, "Aucun sélecteur de fichiers", e)

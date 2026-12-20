@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { veilleReglages } from "../lib/veille";
 import { opaciteVoile, photosFond, styleFond, usePhotoDuMoment, type FondId } from "../lib/fonds";
 import type { Reglages } from "../lib/etat";
 import type { Theme } from "../lib/types";
@@ -6,7 +7,10 @@ import type { Theme } from "../lib/types";
 /** Résout « photos » (diaporama) et les photos supprimées en un fond affichable. */
 export function useFondEffectif(fond: FondId, diaporamaMinutes: number): FondId {
   const photos = photosFond.use();
+  const { photosMasquees } = veilleReglages.use();
   const duMoment = usePhotoDuMoment(photos, diaporamaMinutes);
+  // Mode invités : aucune photo personnelle à l'écran.
+  if (photosMasquees && fond.startsWith("photo")) return "auto";
   if (fond === "photos") return duMoment ? "photo:" + duMoment : "auto";
   if (fond.startsWith("photo:") && !photos.includes(fond.slice(6))) return "auto";
   return fond;

@@ -216,6 +216,40 @@ class PortalBridge(private val activity: Activity) {
         prefs.edit().putString(key, value).apply()
     }
 
+    /** Tous les réglages de Portal OS (hors photos), pour la sauvegarde. */
+    @JavascriptInterface
+    fun exportStorage(): String = JSONObject().apply {
+        prefs.all.forEach { (k, v) -> if (v is String) put(k, v) }
+    }.toString()
+
+    /** Remplace tous les réglages par ceux d'une sauvegarde. Les photos importées sont conservées. */
+    @JavascriptInterface
+    fun importStorage(json: String): Boolean = runCatching {
+        val o = JSONObject(json)
+        val e = prefs.edit().clear()
+        o.keys().forEach { k -> e.putString(k, o.getString(k)) }
+        e.commit()
+    }.getOrDefault(false)
+
+    /** Écrit un fichier texte dans le dossier Téléchargements (sans autorisation sur Android 10+). */
+    @JavascriptInterface
+    fun saveDownload(nom: String, contenu: String): Boolean = runCatching {
+        val cr = activity.contentResolver
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val valeurs = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, nom)
+                put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+            }
+            val uri = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, valeurs) ?: return false
+            cr.openOutputStream(uri)?.use { it.write(contenu.toByteArray()) }
+        } else {
+            @Suppress("DEPRECATION")
+            val dossier = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            java.io.File(dossier, nom).writeText(contenu)
+        }
+        true
+    }.getOrDefault(false)
+
     @JavascriptInterface
     fun storageRemove(key: String) {
         fichierPhoto(key)?.let { it.delete(); return }

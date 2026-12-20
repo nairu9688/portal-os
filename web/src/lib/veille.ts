@@ -12,9 +12,11 @@ export interface PhotoVeille {
   album?: string;
 }
 
-export type ModeVeille = "galerie" | "cadre" | "diptyque" | "mosaique" | "kenburns" | "horloge" | "polaroid" | "magazine" | "pellicule" | "hublot" | "tableau" | "musique" | "nuit";
+export type ModeVeille = "alterner" | "sans-photo" | "magazine-sombre" | "galerie" | "cadre" | "diptyque" | "mosaique" | "kenburns" | "horloge" | "polaroid" | "magazine" | "pellicule" | "hublot" | "tableau" | "musique" | "nuit";
 
 export const MODES_VEILLE: { id: ModeVeille; nom: string; description: string }[] = [
+  { id: "alterner", nom: "Tout alterner", description: "Passe d'un style avec photos à l'autre" },
+  { id: "sans-photo", nom: "Sans photo", description: "Magazine et Tableau de bord sans tes photos, quand tu reçois du monde" },
   { id: "galerie", nom: "Galerie", description: "Photo en plein écran, heure et météo par-dessus, lecture en cours sur le côté" },
   { id: "cadre", nom: "Cadre", description: "Photo entière posée sur un fond flou, heure et infos à côté" },
   { id: "diptyque", nom: "Diptyque", description: "Deux photos en portrait côte à côte" },
@@ -23,6 +25,7 @@ export const MODES_VEILLE: { id: ModeVeille; nom: string; description: string }[
   { id: "horloge", nom: "Grande horloge", description: "L'heure en très grand sur la photo assombrie" },
   { id: "polaroid", nom: "Polaroïds", description: "Tirages posés en vrac sur une table, un nouveau arrive à chaque fois" },
   { id: "magazine", nom: "Magazine", description: "Mise en page éditoriale : grande photo, heure et date en serif" },
+  { id: "magazine-sombre", nom: "Magazine sombre", description: "La même mise en page, en sombre" },
   { id: "pellicule", nom: "Pellicule", description: "Une bande de photos qui défile lentement sous l'heure" },
   { id: "hublot", nom: "Hublot", description: "Photo dans un cercle, entourée de l'avancée de la journée" },
   { id: "tableau", nom: "Tableau de bord", description: "Agenda, météo des prochains jours et une photo, d'un coup d'œil" },
@@ -30,8 +33,15 @@ export const MODES_VEILLE: { id: ModeVeille; nom: string; description: string }[
   { id: "nuit", nom: "Nuit", description: "Fond noir, heure faiblement éclairée" },
 ];
 
+/** Styles avec photos parcourus par « Tout alterner » (sans les styles de musique ni la nuit). */
+export const STYLES_ALTERNES: ModeVeille[] = ["galerie", "cadre", "diptyque", "mosaique", "kenburns", "horloge", "polaroid", "magazine", "magazine-sombre", "pellicule", "hublot", "tableau"];
+
 export interface ReglagesVeille {
   mode: ModeVeille;
+  /** « Tout alterner » : secondes par style. */
+  dureeStyle: number;
+  /** Mode invités : aucune photo personnelle, ni en veille ni en fond d'écran. */
+  photosMasquees: boolean;
   /** Passer en mode Musique quand quelque chose joue. */
   musiqueAuto: boolean;
   /** Passer en mode Nuit la nuit. */
@@ -47,15 +57,20 @@ export interface ReglagesVeille {
 }
 
 export const veilleReglages = persisted<ReglagesVeille>("veille", {
-  mode: "galerie",
+  mode: "alterner",
+  dureeStyle: 30,
+  photosMasquees: false,
   musiqueAuto: true,
   nuitAuto: true,
   nuitDebut: "23:00",
-  nuitFin: "07:00",
+  nuitFin: "06:00",
   duree: 20,
   delai: 5,
   albumIcloud: "",
 });
+
+/** Choix fait en touchant les boutons musique pendant l'alternance (le temps de la veille). */
+export const forcageVeille = memoire<ModeVeille | null>(null);
 
 /** Photos de démonstration servies par Vite (dossier ignoré par Git) pour les aperçus. */
 export const photosDemo = memoire<PhotoVeille[]>([]);

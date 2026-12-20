@@ -16,6 +16,8 @@ export interface Reglages {
   /** Dernière couleur personnalisée choisie. */
   couleurPerso: string;
   prenom: string;
+  /** Onglets de la barre du bas (Accueil est toujours là). */
+  onglets: Ecran[];
   /** Widget horloge : style des chiffres et ligne d'infos à côté de la salutation. */
   horloge: { style: StyleHorloge; infos: InfoHorloge };
   ville: { nom: string; lat: number; lon: number };
@@ -54,6 +56,7 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   couleurPerso: "#4A5D8C",
   prenom: "Naïm",
   horloge: { style: "theme", infos: "date" },
+  onglets: ["agenda", "brief", "prepa", "watch", "apps"],
   ville: { nom: "Versailles", lat: 48.8049, lon: 2.1204 },
   decalageParoles: 0,
   favoris: ["com.apple.android.music", "com.netflix.mediaclient", "io.github.jqssun.airplay"],

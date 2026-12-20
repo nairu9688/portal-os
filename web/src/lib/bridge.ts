@@ -61,6 +61,9 @@ interface NativeRaw {
   storageGet(key: string): string | null;
   storageSet(key: string, value: string): void;
   storageRemove(key: string): void;
+  exportStorage(): string;
+  importStorage(json: string): boolean;
+  saveDownload(nom: string, contenu: string): boolean;
   setBrightness(value: number): void;
   setOrientation(mode: string): void;
   scheduleRoutines(json: string): void;
@@ -239,6 +242,29 @@ const simulation: NativeRaw = {
   storageGet: (k) => localStorage.getItem("portal:" + k),
   storageSet: (k, v) => localStorage.setItem("portal:" + k, v),
   storageRemove: (k) => localStorage.removeItem("portal:" + k),
+  exportStorage: () =>
+    JSON.stringify(
+      Object.fromEntries(
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith("portal:") && !k.startsWith("portal:photo/"))
+          .map((k) => [k.slice(7), localStorage.getItem(k)]),
+      ),
+    ),
+  importStorage: (json) => {
+    const o = JSON.parse(json) as Record<string, string>;
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("portal:") && !k.startsWith("portal:photo/"))
+      .forEach((k) => localStorage.removeItem(k));
+    Object.entries(o).forEach(([k, v]) => localStorage.setItem("portal:" + k, v));
+    return true;
+  },
+  saveDownload: (nom, contenu) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([contenu], { type: "application/json" }));
+    a.download = nom;
+    a.click();
+    return true;
+  },
   listOtherHomes: () => JSON.stringify([{ package: "com.facebook.portal", activite: "com.facebook.portal.Home", nom: "Portal" }]),
   openOtherHome: (c) => {
     console.info("[simulation] interface Portal", c);
@@ -306,6 +332,10 @@ export const bridge = {
   storageGet: (key: string): string | null => n.storageGet(key),
   storageSet: (key: string, value: string) => n.storageSet(key, value),
   storageRemove: (key: string) => n.storageRemove(key),
+  /** Tous les réglages (JSON), pour la sauvegarde. */
+  exporterReglages: (): string => n.exportStorage?.() ?? "{}",
+  importerReglages: (json: string): boolean => n.importStorage?.(json) ?? false,
+  enregistrerTelechargement: (nom: string, contenu: string): boolean => n.saveDownload?.(nom, contenu) ?? false,
   /** 0 à 1 ; -1 rend la main au réglage système. */
   setBrightness: (value: number) => n.setBrightness(value),
   setOrientation: (mode: "auto" | "paysage" | "portrait" | "verrouille") => n.setOrientation(mode),
