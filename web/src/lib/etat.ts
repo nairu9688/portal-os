@@ -94,7 +94,7 @@ export const REGLAGES_PAR_DEFAUT: Reglages = {
   ia: {
     claude: { nom: "Claude", paquet: "com.anthropic.claude", url: "https://claude.ai/new?q=" },
     gemini: { nom: "Gemini", paquet: "com.google.android.apps.bard", url: "https://gemini.google.com/app?q=" },
-    muse: { nom: "Muse", paquet: "", url: "" },
+    muse: { nom: "Muse", paquet: "com.facebook.aura", url: "" },
   },
   joindreMemoire: true,
   sources: { icalUrl: "", briefUrl: "", ankiConnect: "", planningPlus: "", planningPlusJeton: "", priseUrlOn: "", priseUrlOff: "", geminiCleGratuite: "", geminiCle: "" },

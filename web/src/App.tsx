@@ -9,7 +9,7 @@ import { appliquerConfigImportee } from "./lib/importConfig";
 import { lecteurTve } from "./lib/rtve";
 import { AvisVpn, LecteurTve } from "./ui/LecteurTve";
 import { AssistantPleinEcran, SonnerieMinuteurs } from "./ui/AssistantPleinEcran";
-import { appliquerMotReveil } from "./lib/assistantLive";
+import { appliquerMotReveil, assistant } from "./lib/assistantLive";
 import { Tve } from "./screens/Tve";
 import { brancherAlbum, lancerVeille, luminositeSelonHeure, quitterVeille, veilleActive, veilleReglages } from "./lib/veille";
 import { CentreControle, IndicateurVolume } from "./ui/CentreControle";
@@ -78,6 +78,7 @@ export function App() {
   const veilleApercu = useVeilleDepuisAdresse();
   const veilleEnCours = veilleActive.use();
   const tve = lecteurTve.use();
+  const assistantOuvert = assistant.use().ouvert;
   useVeilleAutomatique();
   // Cadre photo en portrait : les photos importées défilent, quel que soit le fond choisi.
   const fondDemande = scene.portrait && r.portrait === "cadre" && photos.length > 0 ? "photos" : r.fond;
@@ -144,7 +145,6 @@ export function App() {
           </div>
         )}
         {!(scene.portrait && r.portrait !== "interface") && <CentreControle />}
-        <AssistantPleinEcran />
         <SonnerieMinuteurs />
         <IndicateurVolume />
       </div>
@@ -174,6 +174,14 @@ export function App() {
           <Veille mode={veilleApercu} />
         </div>
       )}
+      {assistantOuvert && (
+        // L'assistant passe au-dessus de tout : écran de veille, mode nuit, lecteur vidéo.
+        <div className="fixed inset-0 z-[70]">
+          <div className="absolute left-1/2 top-1/2 overflow-hidden" style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}>
+            <AssistantPleinEcran />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -194,7 +202,7 @@ function useVeilleAutomatique() {
     const t = setInterval(() => {
       const v = veilleReglages.get();
       const n = navigation.get();
-      if (veilleActive.get() || lecteurTve.get() || v.delai <= 0 || n.nuit || n.modifier) return;
+      if (veilleActive.get() || lecteurTve.get() || assistant.get().ouvert || v.delai <= 0 || n.nuit || n.modifier) return;
       if (document.visibilityState !== "visible") return;
       if (Date.now() - dernier > v.delai * 60_000) lancerVeille();
     }, 10_000);
