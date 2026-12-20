@@ -11,9 +11,10 @@ FICHIER="${1:?Indique le fichier de configuration JSON}"
 PAQUET="app.portalos.launcher"
 python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$FICHIER" || { echo "JSON invalide : $FICHIER"; exit 1; }
 adb get-state >/dev/null 2>&1 || { echo "Portal introuvable : branche-le et active ADB."; exit 1; }
+# Portal OS est arrêté d'abord : sinon il pourrait lire le fichier puis être arrêté avant d'avoir enregistré.
+adb shell am force-stop "$PAQUET"
 # run-as : seul ADB peut écrire dans l'espace privé de Portal OS (APK « debuggable »).
 adb exec-in run-as "$PAQUET" sh -c 'cat > files/import-config.json' < "$FICHIER"
-# Portal OS lit le fichier au démarrage et quand il revient au premier plan, puis le supprime.
-adb shell am force-stop "$PAQUET"
+# Portal OS lit le fichier au démarrage (et à chaque retour au premier plan), puis le supprime.
 adb shell am start -n "$PAQUET/.MainActivity" >/dev/null
 echo "Configuration envoyée. Portal OS l'a intégrée au redémarrage."
