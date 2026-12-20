@@ -15,6 +15,9 @@ export interface RaccourciMusique {
   phrases: string[];
   /** Lien de partage Apple Music de la playlist (music.apple.com/…/pl.u-…) : c'est lui qui désigne TA playlist. */
   lien?: string;
+  /** Pochette et nom exacts, lus sur la page publique de la playlist (à partir du lien). */
+  image?: string;
+  titreExact?: string;
   aleatoire: boolean;
   couleur: string;
 }
@@ -108,6 +111,30 @@ export async function trouverPlaylist(nom: string, paquet = APPLE_MUSIC): Promis
  * Lance une playlist, en aléatoire par défaut. Apple Music cache sa bibliothèque aux autres apps
  * (racine vide) : on demande alors à son lecteur de chercher la playlist, comme le ferait un assistant vocal.
  */
+/**
+ * Nom et pochette exacts d'une playlist, lus sur sa page publique Apple Music
+ * (« old money by nanim on Apple Music », et l'image de couverture en 600 × 600).
+ */
+export async function infosPlaylist(lien: string): Promise<{ titre?: string; image?: string }> {
+  const rep = await bridge.http(lien, { headers: { "User-Agent": "Mozilla/5.0" } });
+  if (rep.status !== 200) return {};
+  const h = rep.body;
+  const og = h.match(/<meta property="og:title" content="([^"]*)"/)?.[1] ?? "";
+  const titre = og.replace(/&amp;/g, "&").replace(/ (by|de|par) .+ (on|sur) Apple Music$/i, "").trim() || undefined;
+  const art = h.slice(h.indexOf('"artwork":{"dictionary":'), h.indexOf('"artwork":{"dictionary":') + 900).match(/"url":"([^"]+)"/)?.[1];
+  const image = art?.replace("{w}", "600").replace("{h}", "600").replace("{c}", "bb").replace("{f}", "jpg").replace(/\\u0026/g, "&");
+  return { titre, image };
+}
+
+/** Complète les raccourcis qui ont un lien mais pas encore de pochette. */
+export async function completerPochettes() {
+  for (const r of raccourcisMusique.get()) {
+    if (!r.lien || r.image) continue;
+    const i = await infosPlaylist(r.lien).catch(() => ({}) as { titre?: string; image?: string });
+    if (i.image || i.titre) raccourcisMusique.set((l) => l.map((x) => (x.id === r.id ? { ...x, image: i.image, titreExact: i.titre } : x)));
+  }
+}
+
 /** Lance la playlist d'un raccourci : par son lien si on l'a (la tienne), sinon par son nom. */
 export async function jouerRaccourci(r: RaccourciMusique, paquet = APPLE_MUSIC): Promise<{ ok: boolean; message: string }> {
   if (r.lien) {
@@ -156,7 +183,7 @@ export function retenirPlaylist(nom: string, mediaId: string) {
 }
 
 // Pour les tests sur l'appareil (lancés depuis le Mac par ADB).
-(window as unknown as Record<string, unknown>).__musique = { parcourir, trouverPlaylist, jouerPlaylist, jouerRecherche };
+(window as unknown as Record<string, unknown>).__musique = { parcourir, trouverPlaylist, jouerPlaylist, jouerRecherche, raccourcisMusique, completerPochettes };
 
 /** Le raccourci qui correspond à une demande (« mets ma musique de vieux »…), s'il y en a un. */
 export function raccourciPour(demande: string): RaccourciMusique | undefined {

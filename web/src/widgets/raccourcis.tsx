@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Play, Shuffle, Square, Timer } from "lucide-react";
 import type { WidgetProps } from "./types";
-import { jouerRaccourci, raccourcisMusique, type RaccourciMusique } from "../lib/musique";
+import { completerPochettes, jouerRaccourci, raccourcisMusique, type RaccourciMusique } from "../lib/musique";
 import { arreterChrono, demarrerChrono, MATIERES_PP, usePlanningPlus, usePlanningPlusActif } from "../lib/planningPlus";
 import { useMaintenant } from "../lib/horloge";
 import { cx } from "../ui/base";
@@ -13,6 +13,9 @@ export function Playlists({ taille, apercu }: WidgetProps) {
   const liste = raccourcisMusique.use();
   const [retour, setRetour] = useState<string | null>(null);
   const visibles = taille === "petit" ? liste.slice(0, 2) : liste.slice(0, 4);
+  useEffect(() => {
+    void completerPochettes();
+  }, [liste.map((p) => p.lien).join()]);
   const lancer = async (p: RaccourciMusique) => {
     if (apercu) return;
     setRetour("Lancement…");
@@ -32,11 +35,21 @@ export function Playlists({ taille, apercu }: WidgetProps) {
           <button
             key={p.id}
             onClick={() => lancer(p)}
-            className="appui relative flex min-h-[56px] flex-col justify-end overflow-hidden rounded-[22px] p-4 text-left text-white"
-            style={{ background: `linear-gradient(135deg, ${p.couleur}, ${p.couleur}99 60%, #00000055)` }}
+            className={cx("appui relative flex min-h-[56px] overflow-hidden rounded-[22px] text-left text-white", taille === "grand" ? "flex-col" : "items-center gap-3 p-2")}
+            style={p.image ? { background: "rgba(255,255,255,0.08)" } : { background: `linear-gradient(135deg, ${p.couleur}, ${p.couleur}99 60%, #00000055)` }}
           >
-            <Play size={taille === "grand" ? 34 : 24} fill="currentColor" className="absolute right-4 top-4 opacity-90" />
-            <span className={cx("font-bold leading-tight", taille === "grand" ? "text-[28px]" : "text-[20px]")}>{p.nom}</span>
+            {p.image ? (
+              <img
+                src={p.image}
+                alt=""
+                className={cx("flex-none object-cover", taille === "grand" ? "aspect-square w-full" : "h-full max-h-[96px] w-auto rounded-[16px]")}
+                style={taille === "grand" ? undefined : { aspectRatio: "1 / 1" }}
+              />
+            ) : null}
+            <span className={cx("flex min-w-0 grow items-center justify-between gap-2", taille === "grand" ? "px-4 py-2" : "pr-2", !p.image && "self-end p-2")}>
+              <span className={cx("truncate font-bold leading-tight", taille === "grand" ? "text-[22px]" : "text-[20px]")}>{p.titreExact ?? p.nom}</span>
+              <Play size={22} fill="currentColor" className="flex-none opacity-90" />
+            </span>
           </button>
         ))}
       </div>
