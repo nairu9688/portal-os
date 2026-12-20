@@ -295,3 +295,5 @@ select {
 .etoile-parle { animation: etoile-pulse 1.1s ease-in-out infinite; }
 .etoile-degrade-tourne { animation: etoile-tourne 6s linear infinite; transform-origin: 50% 50%; transform-box: fill-box; }
 .etoile-halo { animation: etoile-halo 2.2s ease-in-out infinite; }
+@keyframes etoile-halo-tourne { 0% { transform: rotate(0deg) scale(1); opacity: 0.55; } 50% { transform: rotate(180deg) scale(1.2); opacity: 0.85; } 100% { transform: rotate(360deg) scale(1); opacity: 0.55; } }
+.etoile-halo-tourne { animation: etoile-halo-tourne 4s linear infinite; }

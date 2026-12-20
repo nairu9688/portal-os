@@ -5,6 +5,7 @@ import { reglages } from "../lib/etat";
 import { memoire } from "../lib/store";
 import { useMaintenant } from "../lib/horloge";
 import { BoutonRond, cx } from "./base";
+import logoGemini from "../assets/gemini.svg";
 
 const LIBELLE: Record<Phase, string> = {
   repos: "En pause",
@@ -14,51 +15,31 @@ const LIBELLE: Record<Phase, string> = {
   "fin-proche": "La session va se terminer",
 };
 
-const CHEMIN_ETOILE = "M50 0 C53 27 73 47 100 50 C73 53 53 73 50 100 C47 73 27 53 0 50 C27 47 47 27 50 0 Z";
-
-/** Petite étoile de Gemini (bouton de la barre du haut). */
+/** Petite étoile de Gemini (bouton de la barre du haut) : le logo officiel. */
 export function EtoileMini({ taille = 22 }: { taille?: number }) {
-  return (
-    <svg viewBox="0 0 100 100" width={taille} height={taille} aria-hidden>
-      <defs>
-        <linearGradient id="degrade-gemini-mini" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#4285F4" />
-          <stop offset="45%" stopColor="#9B72CB" />
-          <stop offset="100%" stopColor="#D96570" />
-        </linearGradient>
-      </defs>
-      <path d={CHEMIN_ETOILE} fill="url(#degrade-gemini-mini)" />
-    </svg>
-  );
+  return <img src={logoGemini} width={taille} height={taille} alt="" aria-hidden draggable={false} />;
 }
 
-/** Étoile à quatre branches de Gemini, animée : elle tourne à la connexion, respire avec la voix de Naïm, pulse quand elle répond. */
+/**
+ * Le logo de Gemini, animé : il tourne à la connexion, respire avec la voix de Naïm,
+ * pulse quand il répond, entouré d'un halo aux couleurs du logo qui tourne lentement.
+ */
 function Etoile({ phase, niveau }: { phase: Phase; niveau: number }) {
   const echelle = phase === "ecoute" ? 1 + Math.min(0.3, niveau * 4) : phase === "repos" ? 0.9 : 1;
-  // Branches concaves : la forme de l'étoile de Gemini.
-  const chemin = CHEMIN_ETOILE;
+  const actif = phase === "parle" || phase === "ecoute";
   return (
     <div className="relative flex h-[120px] w-[120px] flex-none items-center justify-center" aria-hidden data-testid="etoile-assistant">
       <div
-        className={cx("absolute inset-2 rounded-full bg-gradient-to-br from-[#4285F4] via-[#9B72CB] to-[#D96570] blur-2xl", phase === "parle" || phase === "ecoute" ? "etoile-halo" : "opacity-30")}
+        className={cx("absolute inset-1 rounded-full blur-2xl", actif ? "etoile-halo-tourne" : "opacity-25")}
+        style={{ background: "conic-gradient(from 0deg, #3186FF, #FC413D, #FFE432, #00B95C, #3186FF)" }}
       />
       <div className="relative h-[96px] w-[96px] transition-transform duration-150" style={{ transform: `scale(${echelle})` }}>
-        <svg viewBox="0 0 100 100" className={cx("h-full w-full drop-shadow-[0_6px_18px_rgba(66,133,244,0.45)]", phase === "connexion" && "etoile-connexion", phase === "parle" && "etoile-parle")}>
-          <defs>
-            <linearGradient id="degrade-gemini" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#4285F4" />
-              <stop offset="45%" stopColor="#9B72CB" />
-              <stop offset="100%" stopColor="#D96570" />
-            </linearGradient>
-            <clipPath id="forme-gemini">
-              <path d={chemin} />
-            </clipPath>
-          </defs>
-          <g clipPath="url(#forme-gemini)">
-            {/* Le dégradé tourne à l'intérieur de l'étoile quand elle parle ou écoute. */}
-            <rect x="-25" y="-25" width="150" height="150" fill="url(#degrade-gemini)" className={phase === "parle" || phase === "ecoute" ? "etoile-degrade-tourne" : ""} />
-          </g>
-        </svg>
+        <img
+          src={logoGemini}
+          alt=""
+          draggable={false}
+          className={cx("h-full w-full drop-shadow-[0_6px_18px_rgba(49,134,255,0.35)]", phase === "connexion" && "etoile-connexion", phase === "parle" && "etoile-parle")}
+        />
       </div>
     </div>
   );
