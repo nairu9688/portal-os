@@ -78,8 +78,12 @@ modifier() { # $1 = commande pm, $2 = paquet
     echo "  $2 : fait, aucun plantage"
   fi
 }
+# Jamais touchées par la restauration : Meta gère lui-même son app de configuration
+# (la désactiver à la main peut empêcher de refaire la configuration et de réactiver ADB).
+PROTEGEES="com.facebook.alohaapps.devicesetup"
 while read -r pkg; do
   [ -n "$pkg" ] || continue
+  case " $PROTEGEES " in *" $pkg "*) continue ;; esac
   sh_ pm list packages -d | grep -q "package:$pkg$" && continue
   demander "Désactiver $pkg ?" && modifier "disable-user --user 0" "$pkg"
 done < "$SRC/systeme/desactivees.txt"
