@@ -11,7 +11,9 @@ const page = await navigateur.newPage({ viewport: { width: 1280, height: 800 }, 
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
 
-const disposition = () => page.evaluate(() => JSON.parse(localStorage.getItem("portal:disposition") ?? "null"));
+// La page 1 : celle des pages réglées dans « Modifier » si elles existent, sinon la disposition d'origine.
+const disposition = () =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("portal:pages-accueil") ?? "null")?.[0] ?? JSON.parse(localStorage.getItem("portal:disposition") ?? "null"));
 let n = 0;
 async function etape(nom, f) {
   await f();
@@ -29,7 +31,7 @@ await etape("ouvrir le mode Modifier", async () => {
 });
 
 await etape("grille pleine : ajouter un widget affiche un message", async () => {
-  await page.getByRole("button", { name: "Ajouter Daily Brief · Français" }).click();
+  await page.getByRole("button", { name: "Ajouter Daily Brief · English" }).click();
   await page.getByText("Plus de place").waitFor();
 });
 
@@ -40,9 +42,9 @@ await etape("retirer la météo", async () => {
 });
 
 await etape("ajouter le Daily Brief à la place libérée", async () => {
-  await page.getByRole("button", { name: "Ajouter Daily Brief · Français" }).click();
+  await page.getByRole("button", { name: "Ajouter Daily Brief · English" }).click();
   const d = await disposition();
-  const b = d.find((p) => p.kind === "daily-brief");
+  const b = d.find((p) => p.kind === "daily-brief-en");
   assert.deepEqual([b.col, b.row, b.taille], [3, 0, "petit"]);
 });
 
@@ -55,7 +57,7 @@ await etape("passer l'horloge en Petit", async () => {
 
 await etape("glisser le Daily Brief sur la case libérée par l'horloge", async () => {
   await page.waitForTimeout(400); // fin de l'animation de redimensionnement
-  const src = await page.locator('[data-testid="edition-daily-brief"] [data-widget]').boundingBox();
+  const src = await page.locator('[data-testid="edition-daily-brief-en"] [data-widget]').boundingBox();
   const grille = await page.locator('[data-testid="edition-horloge"] [data-widget]').boundingBox();
   await page.mouse.move(src.x + src.width / 2, src.y + src.height / 2);
   await page.mouse.down();
@@ -64,26 +66,26 @@ await etape("glisser le Daily Brief sur la case libérée par l'horloge", async 
   for (let i = 1; i <= 10; i++) await page.mouse.move(src.x + src.width / 2 + ((cibleX - src.x - src.width / 2) * i) / 10, src.y + src.height / 2);
   await page.mouse.up();
   const d = await disposition();
-  const b = d.find((p) => p.kind === "daily-brief");
+  const b = d.find((p) => p.kind === "daily-brief-en");
   assert.deepEqual([b.col, b.row], [1, 0]);
 });
 
 await etape("glisser un widget depuis la bibliothèque vers la zone de dépôt", async () => {
   await page.getByRole("button", { name: "Retirer Assistant" }).click();
-  await page.getByPlaceholder("Rechercher un widget").fill("pomo");
-  const item = await page.getByTestId("biblio-pomodoro").boundingBox();
+  await page.getByPlaceholder("Rechercher un widget").fill("anki");
+  const item = await page.getByTestId("biblio-anki").boundingBox();
   const zone = await page.getByText("Dépose un widget ici").boundingBox();
   await page.mouse.move(item.x + 100, item.y + item.height / 2);
   await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(item.x + 100 + ((zone.x + zone.width / 2 - item.x - 100) * i) / 10, item.y + item.height / 2 + ((zone.y + zone.height / 2 - item.y - item.height / 2) * i) / 10);
   await page.mouse.up();
   const d = await disposition();
-  assert.ok(d.some((p) => p.kind === "pomodoro"));
+  assert.ok(d.some((p) => p.kind === "anki"));
 });
 
 await etape("toucher un widget de la bibliothèque ouvre son aperçu", async () => {
-  await page.getByPlaceholder("Rechercher un widget").fill("musique");
-  await page.getByTestId("biblio-musique").click();
+  await page.getByPlaceholder("Rechercher un widget").fill("brief");
+  await page.getByTestId("biblio-daily-brief-es").click();
   const apercu = page.getByTestId("apercu-widget");
   await apercu.waitFor();
   await apercu.getByRole("tab", { name: "Grand" }).click();
@@ -93,13 +95,28 @@ await etape("toucher un widget de la bibliothèque ouvre son aperçu", async () 
   await page.getByPlaceholder("Rechercher un widget").fill("");
 });
 
+await etape("pages : modifier la page 2, créer une page, y envoyer un widget", async () => {
+  await page.getByTestId("barre-pages").getByRole("button", { name: /^Page 2/ }).click();
+  const premier = page.locator('[data-testid^="edition-"]').first();
+  await premier.click();
+  await page.getByTestId("nouvelle-page").click();
+  await page.getByTestId("barre-pages").getByRole("button", { name: /^Page 2/ }).click();
+  const kind = (await page.locator('[data-testid^="edition-"]').first().getAttribute("data-testid")).replace("edition-", "");
+  await page.locator('[data-testid^="edition-"]').first().click();
+  const derniere = await page.getByTestId("barre-pages").locator("button[aria-pressed]").count();
+  await page.getByTestId("envoyer-vers").getByRole("button", { name: `page ${derniere}` }).click();
+  const pages = await page.evaluate(() => JSON.parse(localStorage.getItem("portal:pages-accueil")));
+  assert.ok(pages[derniere - 1].some((p) => p.kind === kind), "le widget est sur la nouvelle page");
+  await page.getByTestId("barre-pages").getByRole("button", { name: /^Page 1/ }).click();
+});
+
 await etape("Terminé : la disposition est conservée après rechargement", async () => {
   await page.getByTestId("termine").click();
   const avant = await disposition();
   await page.reload();
   await page.waitForTimeout(500);
   assert.deepEqual(await disposition(), avant);
-  await page.locator('[data-widget="pomodoro"]').waitFor();
+  await page.locator('[data-widget="anki"]').waitFor();
 });
 
 await etape("changer de thème", async () => {

@@ -173,6 +173,36 @@ export function versPortrait(layout: Placement[]): Placement[] {
 /* Pages suivantes de l'accueil : tous les widgets absents de la page 1 */
 /* ------------------------------------------------------------------ */
 
+/** Toutes les pages doivent être des dispositions valides, avec au moins une page. */
+export function pagesValides(pages: unknown): pages is Placement[][] {
+  return Array.isArray(pages) && pages.length > 0 && pages.every((p) => layoutValide(p));
+}
+
+/** Les sortes de widgets déjà posées, toutes pages confondues (un widget n'apparaît qu'une fois). */
+export function sortesPresentes(pages: Placement[][]): Set<WidgetKind> {
+  return new Set(pages.flat().map((p) => p.kind));
+}
+
+/** Retire les pages vides (sauf s'il n'en reste qu'une). */
+export function sansPagesVides(pages: Placement[][]): Placement[][] {
+  const pleines = pages.filter((p) => p.length > 0);
+  return pleines.length ? pleines : [[]];
+}
+
+/** Envoie un widget d'une page à une autre, à la première place libre (taille gardée, sinon plus petite). */
+export function envoyerVersPage(pages: Placement[][], de: number, id: string, vers: number, tailles: Taille[]): Placement[][] | null {
+  const p = pages[de]?.find((x) => x.id === id);
+  if (!p || !pages[vers] || de === vers) return null;
+  const ordre = [p.taille, ...(["moyen", "petit", "grand"] as Taille[]).filter((t) => t !== p.taille && tailles.includes(t))];
+  for (const t of ordre) {
+    const spot = placeLibre(pages[vers], t);
+    if (spot) {
+      return pages.map((page, i) => (i === de ? page.filter((x) => x.id !== id) : i === vers ? [...page, { ...p, taille: t, ...spot }] : page));
+    }
+  }
+  return null;
+}
+
 /**
  * Range, page après page (grille 4 × 2), les widgets qui ne sont pas sur la page 1,
  * chacun dans sa taille par défaut. Un widget trop grand pour la place restante passe à la page suivante.

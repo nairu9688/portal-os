@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajouter, deplacer, deposer, layoutValide, peutPlacer, placeLibre, redimensionner, versPortrait, pagesSuivantes } from "./layout";
+import { ajouter, deplacer, deposer, envoyerVersPage, layoutValide, pagesValides, peutPlacer, placeLibre, redimensionner, sansPagesVides, versPortrait, pagesSuivantes } from "./layout";
 import type { Placement } from "./types";
 
 const base: Placement[] = [
@@ -97,5 +97,28 @@ describe("pagesSuivantes", () => {
     expect(kinds).not.toContain("horloge");
     expect(kinds.sort()).toEqual(["agenda", "anki", "meteo", "musique", "pomodoro", "taches"]);
     for (const p of pages) expect(layoutValide(p)).toBe(true);
+  });
+});
+
+describe("pages modifiables", () => {
+  const p = (id: string, kind: string, taille: "petit" | "moyen" | "grand", col: number, row: number) => ({ id, kind: kind as never, taille, col, row });
+
+  it("valide une liste de pages", () => {
+    expect(pagesValides([[p("a", "meteo", "petit", 0, 0)], []])).toBe(true);
+    expect(pagesValides([])).toBe(false);
+    expect(pagesValides([[p("a", "meteo", "grand", 3, 0)]])).toBe(false);
+  });
+
+  it("envoie un widget vers une autre page, en le réduisant s'il le faut", () => {
+    const pages = [[p("a", "agenda", "grand", 0, 0)], [p("b", "meteo", "grand", 0, 0), p("c", "horloge", "moyen", 2, 0)]];
+    const r = envoyerVersPage(pages, 0, "a", 1, ["moyen", "grand"])!;
+    expect(r[0]).toEqual([]);
+    expect(r[1].find((x) => x.id === "a")).toMatchObject({ taille: "moyen", col: 2, row: 1 });
+    expect(envoyerVersPage(pages, 0, "a", 0, ["grand"])).toBeNull();
+  });
+
+  it("retire les pages vides mais en garde toujours une", () => {
+    expect(sansPagesVides([[], [p("a", "meteo", "petit", 0, 0)], []])).toHaveLength(1);
+    expect(sansPagesVides([[], []])).toEqual([[]]);
   });
 });

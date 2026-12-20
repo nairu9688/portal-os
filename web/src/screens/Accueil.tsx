@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import { Check, ChevronLeft, ChevronRight, Minus, Plus, Search, X } from "lucide-react";
-import { disposition, navigation, scene } from "../lib/etat";
+import { Check, ChevronLeft, ChevronRight, Minus, Plus, Search, Trash2, X } from "lucide-react";
+import { disposition, navigation, pagesAccueil, scene } from "../lib/etat";
 import { memoire } from "../lib/store";
-import { ajouter, deplacer, deposer, pagesSuivantes, recaler, redimensionner, retirer, SPANS, versPortrait } from "../lib/layout";
+import { ajouter, deplacer, deposer, envoyerVersPage, pagesSuivantes, recaler, redimensionner, retirer, sansPagesVides, sortesPresentes, SPANS, versPortrait } from "../lib/layout";
 import type { Categorie, Placement, Taille, WidgetKind } from "../lib/types";
 import { DIMENSIONS, Widget } from "../widgets/Widget";
 import { CATEGORIES, INITIALE_TAILLE, LIBELLE_TAILLE, REGISTRE, WIDGETS } from "../widgets/registry";
@@ -25,11 +25,18 @@ function rect(p: Pick<Placement, "taille" | "col" | "row">) {
 /** Taille d'un widget sur les pages suivantes : moyen s'il le peut, sinon sa première taille. */
 const tailleParDefaut = (k: WidgetKind): Taille => (REGISTRE[k].tailles.includes("moyen") ? "moyen" : REGISTRE[k].tailles[0]);
 
-/** Page 1 = la disposition choisie ; ensuite, tous les autres widgets, rangés automatiquement. */
+/** Pages d'origine : la page 1 choisie, puis tous les autres widgets rangés automatiquement. */
+function pagesDOrigine(page1: Placement[]): Placement[][] {
+  // Anki et les Daily Brief en anglais et en espagnol ne sont pas ajoutés d'office (ils restent dans la bibliothèque).
+  const exclus: WidgetKind[] = ["anki", "daily-brief-en", "daily-brief-es"];
+  return [page1, ...pagesSuivantes(page1, WIDGETS.map((w) => w.kind).filter((k) => !exclus.includes(k)), tailleParDefaut)];
+}
+
+/** Les pages de l'accueil : celles réglées dans « Modifier », sinon celles d'origine. */
 function usePages(): Placement[][] {
-  const layout = disposition.use();
-  // Anki n'est pas ajouté d'office (il reste dans la bibliothèque pour la page 1).
-  return useMemo(() => [layout, ...pagesSuivantes(layout, WIDGETS.map((w) => w.kind).filter((k) => k !== "anki"), tailleParDefaut)], [layout]);
+  const pages = pagesAccueil.use();
+  const page1 = disposition.use();
+  return useMemo(() => pages ?? pagesDOrigine(page1), [pages, page1]);
 }
 
 export const pageAccueil = memoire(0);
@@ -169,7 +176,12 @@ type Glisse =
   | { type: "nouveau"; kind: WidgetKind; taille: Taille; x: number; y: number; demarre: boolean; depart: { x: number; y: number } };
 
 function Editeur() {
-  const layout = disposition.use();
+  const pages = usePages();
+  const [numPage, setNumPage] = useState(() => Math.min(pageAccueil.get(), pages.length - 1));
+  const page = Math.min(numPage, pages.length - 1);
+  const layout = pages[page];
+  /** Remplace la disposition de la page en cours (et fige toutes les pages dans le réglage). */
+  const ecrire = (l: Placement[]) => pagesAccueil.set(pages.map((pl, i) => (i === page ? l : pl)));
   const [selection, setSelection] = useState<string | null>(layout[0]?.id ?? null);
   const [glisse, setGlisse] = useState<Glisse | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -179,7 +191,7 @@ function Editeur() {
 
   const appliquer = (l: Placement[] | null, echec: string) => {
     if (l) {
-      disposition.set(l);
+      ecrire(l);
       setMessage(null);
       return true;
     }
@@ -260,7 +272,7 @@ function Editeur() {
     for (const t of ordre) {
       const l = ajouter(layout, kind, t);
       if (l) {
-        disposition.set(l);
+        ecrire(l);
         setSelection(l[l.length - 1].id);
         setMessage(t === taille || !taille ? null : `Pas de place en ${LIBELLE_TAILLE[taille]} : ajouté en ${LIBELLE_TAILLE[t]}.`);
         return true;
@@ -270,7 +282,40 @@ function Editeur() {
     return false;
   };
 
-  const terminer = () => navigation.set((n) => ({ ...n, modifier: false }));
+  const terminer = () => {
+    // Les pages vidées disparaissent ; l'accueil s'ouvre sur la page qu'on modifiait.
+    const restantes = sansPagesVides(pages);
+    if (restantes.length !== pages.length) pagesAccueil.set(restantes);
+    pageAccueil.set(Math.min(page, restantes.length - 1));
+    navigation.set((n) => ({ ...n, modifier: false }));
+  };
+
+  const changerPage = (i: number) => {
+    setNumPage(i);
+    setSelection(pages[i]?.[0]?.id ?? null);
+    setMessage(null);
+  };
+  const nouvellePage = () => {
+    pagesAccueil.set([...pages, []]);
+    changerPage(pages.length);
+  };
+  const supprimerPage = () => {
+    if (pages.length < 2) return;
+    pagesAccueil.set(pages.filter((_, i) => i !== page));
+    changerPage(Math.max(0, page - 1));
+  };
+  const envoyer = (vers: number) => {
+    if (!selection) return;
+    const p = layout.find((x) => x.id === selection);
+    if (!p) return;
+    const r = envoyerVersPage(pages, page, selection, vers, REGISTRE[p.kind].tailles);
+    if (r) {
+      pagesAccueil.set(r);
+      setSelection(null);
+      setMessage(`${REGISTRE[p.kind].nom} est maintenant sur la page ${vers + 1}.`);
+    } else setMessage(`Pas de place sur la page ${vers + 1}.`);
+  };
+  const selectionnee = layout.find((x) => x.id === selection);
 
   return (
     <div className="absolute inset-0 flex" onPointerMove={bouger} onPointerUp={lacher} onPointerCancel={() => setGlisse(null)} data-testid="editeur">
@@ -285,7 +330,29 @@ function Editeur() {
           </Bouton>
         </div>
 
-        <div ref={grilleRef} className="relative mt-4 flex-none" style={{ width: GRILLE_L * ECHELLE, height: GRILLE_H * ECHELLE }}>
+        <div className="mt-3 flex flex-none items-center gap-2" data-testid="barre-pages">
+          {pages.map((pl, i) => (
+            <button
+              key={i}
+              onClick={() => changerPage(i)}
+              className={cx("appui min-h-[56px] rounded-full px-5 text-[17px] font-semibold", i === page ? "bg-white text-encre" : "creux")}
+              aria-pressed={i === page}
+            >
+              Page {i + 1}
+              {pl.length === 0 && <span className="ml-1 opacity-60">(vide)</span>}
+            </button>
+          ))}
+          <button onClick={nouvellePage} className="appui creux flex min-h-[56px] items-center gap-1 rounded-full px-4 text-[17px] font-semibold" data-testid="nouvelle-page">
+            <Plus size={20} /> Page
+          </button>
+          {pages.length > 1 && (
+            <button onClick={supprimerPage} aria-label={`Supprimer la page ${page + 1}`} className="appui creux ml-auto flex h-[56px] w-[56px] items-center justify-center rounded-full">
+              <Trash2 size={20} strokeWidth={1.75} />
+            </button>
+          )}
+        </div>
+
+        <div ref={grilleRef} className="relative mt-3 flex-none" style={{ width: GRILLE_L * ECHELLE, height: GRILLE_H * ECHELLE }}>
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: GRILLE_L, height: GRILLE_H, transform: `scale(${ECHELLE})` }}>
             {/* cases vides */}
             {Array.from({ length: 8 }, (_, i) => (
@@ -317,7 +384,7 @@ function Editeur() {
                     aria-label={`Retirer ${def.nom}`}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => {
-                      disposition.set(retirer(layout, p.id));
+                      ecrire(retirer(layout, p.id));
                       if (selectionne) setSelection(null);
                     }}
                     // 83 px dans la grille réduite = 56 px à l'écran (cible tactile minimale).
@@ -343,10 +410,23 @@ function Editeur() {
           </div>
         </div>
 
+        {selectionnee && pages.length > 1 && (
+          <div className="mt-3 flex min-h-[56px] flex-none items-center gap-3" data-testid="envoyer-vers">
+            <span className="texte-2 truncate text-[18px]">Envoyer {REGISTRE[selectionnee.kind].nom} sur la</span>
+            {pages.map((_, i) =>
+              i === page ? null : (
+                <button key={i} onClick={() => envoyer(i)} className="appui min-h-[56px] flex-none rounded-full bg-white px-5 text-[17px] font-semibold text-encre">
+                  page {i + 1}
+                </button>
+              ),
+            )}
+          </div>
+        )}
+
         <div
           ref={depotRef}
           className={cx(
-            "mt-4 flex h-[96px] flex-none items-center justify-center gap-3 rounded-[28px] border-2 border-dashed text-[20px] font-semibold",
+            "mt-3 flex h-[76px] flex-none items-center justify-center gap-3 rounded-[28px] border-2 border-dashed text-[20px] font-semibold",
             glisse?.type === "nouveau" && glisse.demarre ? "border-white bg-white/10" : "border-white/35 texte-2",
           )}
         >
@@ -355,7 +435,7 @@ function Editeur() {
       </div>
 
       <Bibliotheque
-        presents={new Set(layout.map((p) => p.kind))}
+        presents={sortesPresentes(pages)}
         onAjouter={(k) => ajouterWidget(k)}
         onApercu={setApercu}
         onGlisser={(e, kind) => {
@@ -368,7 +448,7 @@ function Editeur() {
       {apercu && (
         <ApercuWidget
           kind={apercu}
-          present={layout.some((p) => p.kind === apercu)}
+          present={sortesPresentes(pages).has(apercu)}
           message={message}
           onChanger={(k) => {
             setMessage(null);

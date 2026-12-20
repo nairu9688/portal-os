@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ImagePlus, Pipette, Plus, Trash2 } from "lucide-react";
 import { bridge, estSurAppareil } from "../lib/bridge";
-import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, reglages, souvenirs, type Reglages as R } from "../lib/etat";
+import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, pagesAccueil, reglages, souvenirs, type Reglages as R } from "../lib/etat";
 import { invaliderRessource } from "../lib/ressource";
 import { useMaintenant } from "../lib/horloge";
 import { INFOS_HORLOGE, STYLES_HORLOGE, STYLES_RONDS, styleValide } from "../lib/horloges";
@@ -513,7 +513,14 @@ function Accueil() {
         </Bouton>
       </Ligne>
       <Ligne titre="Disposition d'origine" texte="Horloge, prochain DS, météo, agenda et assistant">
-        <Bouton onClick={() => disposition.set(LAYOUT_PAR_DEFAUT)}>Rétablir</Bouton>
+        <Bouton
+          onClick={() => {
+            disposition.set(LAYOUT_PAR_DEFAUT);
+            pagesAccueil.set(null);
+          }}
+        >
+          Rétablir
+        </Bouton>
       </Ligne>
       <Ligne titre="Routines" texte="JT espagnol, podcast, Daily Brief, mode nuit, prise connectée">
         <Bouton onClick={() => aller("routines")}>Ouvrir</Bouton>

@@ -1,6 +1,6 @@
 import { bridge } from "./bridge";
 import type { InfoHorloge, StyleHorloge } from "./horloges";
-import { layoutValide } from "./layout";
+import { layoutValide, pagesValides } from "./layout";
 import { memoire, persisted } from "./store";
 import type { Ecran, Epreuve, IA, Placement, Routine, Souvenir, Tache, Theme } from "./types";
 import { EPREUVES_EXEMPLE, ROUTINES_PAR_DEFAUT, TACHES_EXEMPLE } from "../data/exemple";
@@ -107,6 +107,11 @@ export const reglages = persisted<Reglages>("reglages", REGLAGES_PAR_DEFAUT, (s)
 export const disposition = persisted<Placement[]>("disposition", LAYOUT_PAR_DEFAUT, (s) =>
   layoutValide(s) ? s : LAYOUT_PAR_DEFAUT,
 );
+/**
+ * Toutes les pages de l'accueil, chacune avec sa disposition. null tant que l'accueil n'a jamais été
+ * modifié page par page : la page 1 vient alors de `disposition` et les suivantes sont rangées automatiquement.
+ */
+export const pagesAccueil = persisted<Placement[][] | null>("pages-accueil", null, (s) => (pagesValides(s) ? s : null));
 export const routines = persisted<Routine[]>("routines", ROUTINES_PAR_DEFAUT);
 export const epreuves = persisted<Epreuve[]>("epreuves", EPREUVES_EXEMPLE);
 export const taches = persisted<Tache[]>("taches", TACHES_EXEMPLE);
