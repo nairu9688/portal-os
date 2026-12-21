@@ -154,6 +154,7 @@ class MainActivity : Activity() {
         AssistantFlottant.portalOsVisible = true
         // Retour dans Portal OS (après un appel Muse, par exemple) : le mot de réveil reprend l'écoute.
         ReveilVocal.reprendre()
+        RotationMuse.liberer(this)
     }
 
     override fun onPause() {

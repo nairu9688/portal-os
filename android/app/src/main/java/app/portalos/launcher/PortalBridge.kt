@@ -279,6 +279,9 @@ class PortalBridge(private val activity: Activity) {
     fun museAppel(): Boolean {
         var ok = false
         activity.runOnUiThread {
+            // L'overlay de Muse fait tourner l'écran un instant : on fige l'orientation actuelle jusqu'au retour.
+            RotationMuse.bloquer(activity)
+            AppelMuse.demander()
             ok = runCatching { activity.showAssist(android.os.Bundle()) }.getOrDefault(false)
             Log.i(MainActivity.TAG, "Muse : assistant système ${if (ok) "affiché" else "indisponible"}")
             if (!ok) tryStart(Intent(Intent.ACTION_ASSIST).setPackage("com.facebook.aura").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
