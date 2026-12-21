@@ -48,26 +48,56 @@ class AppelMuse : AccessibilityService() {
         }
     }
 
+    /** Cherche le bouton d'appel toutes les 300 ms tant que la demande est valable (sans attendre les évènements). */
+    private val recherche = object : Runnable {
+        override fun run() {
+            if (SystemClock.elapsedRealtime() > appelJusqua) {
+                if (appelJusqua != 0L) Log.i(MainActivity.TAG, "Muse : bouton d'appel introuvable (fenêtres : ${descriptionFenetres()})")
+                appelJusqua = 0
+                return
+            }
+            if (!essayerAppel()) principal.postDelayed(this, 300)
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        Log.i(MainActivity.TAG, "Muse : service d'appel automatique prêt")
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    private fun descriptionFenetres(): String =
+        runCatching { windows.joinToString { "${it.type}/${it.root?.packageName}" } }.getOrDefault("?")
+
+    private fun essayerAppel(): Boolean {
+        val maintenant = SystemClock.elapsedRealtime()
+        val bouton = chercher(LIBELLES_APPEL) ?: return false
+        if (!cliquer(bouton)) return false
+        appelJusqua = 0
+        appelActif = true
+        debutAppel = maintenant
+        derniereActivite = maintenant
+        echanges = 0
+        signature = ""
+        principal.removeCallbacks(surveillance)
+        principal.postDelayed(surveillance, 1_000)
+        Log.i(MainActivity.TAG, "Muse : appel vocal démarré automatiquement")
+        return true
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.packageName?.toString() != PAQUET) return
         val maintenant = SystemClock.elapsedRealtime()
 
         if (maintenant < appelJusqua) {
-            val bouton = chercher(LIBELLES_APPEL) ?: return
-            if (cliquer(bouton)) {
-                appelJusqua = 0
-                appelActif = true
-                debutAppel = maintenant
-                derniereActivite = maintenant
-                echanges = 0
-                signature = ""
-                principal.removeCallbacks(surveillance)
-                principal.postDelayed(surveillance, 1_000)
-                Log.i(MainActivity.TAG, "Muse : appel vocal démarré automatiquement")
-            }
+            essayerAppel()
             return
         }
-
         if (appelActif) {
             // Les sous-titres changent quand Muse parle (et quand on lui parle) : c'est notre signe de vie.
             val texte = textesVisibles()
@@ -125,8 +155,13 @@ class AppelMuse : AccessibilityService() {
         /** Heure limite (elapsedRealtime) jusqu'à laquelle on doit lancer l'appel ; 0 = rien à faire. */
         @Volatile var appelJusqua: Long = 0
 
+        @Volatile var instance: AppelMuse? = null
+
         fun demander() {
             appelJusqua = SystemClock.elapsedRealtime() + 8_000
+            val service = instance
+            if (service == null) Log.i(MainActivity.TAG, "Muse : service d'appel automatique inactif")
+            service?.principal?.let { it.removeCallbacks(service.recherche); it.postDelayed(service.recherche, 400) }
         }
     }
 }
