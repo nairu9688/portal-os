@@ -41,6 +41,8 @@ class AppelMuse : AccessibilityService() {
             if (fin != null && maintenant - derniereActivite > delai) {
                 cliquer(fin)
                 appelActif = false
+                // Puis on referme l'overlay de Muse, comme Gemini qui disparaît : retour dans Portal OS.
+                principal.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 900)
                 Log.i(MainActivity.TAG, "Muse : appel terminé après ${delai / 1000} s sans échange")
                 return
             }
