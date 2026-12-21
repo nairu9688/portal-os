@@ -114,15 +114,20 @@ class AppelMuse : AccessibilityService() {
         runCatching { windows }.getOrNull()?.forEach { w -> w.root?.let { add(it) } }
     }.filter { it.packageName?.toString() == PAQUET }
 
+    /** Parcourt tout l'arbre de Muse (les vues Compose ne répondent pas toujours à la recherche par texte d'Android). */
     private fun chercher(libelles: List<String>): AccessibilityNodeInfo? {
-        for (racine in racines()) for (libelle in libelles) {
-            racine.findAccessibilityNodeInfosByText(libelle)
-                ?.firstOrNull {
-                    it.contentDescription?.toString()?.equals(libelle, ignoreCase = true) == true ||
-                        it.text?.toString()?.equals(libelle, ignoreCase = true) == true
-                }
-                ?.let { return it }
+        fun correspond(n: AccessibilityNodeInfo): Boolean {
+            val d = n.contentDescription?.toString()?.trim()
+            val t = n.text?.toString()?.trim()
+            return libelles.any { it.equals(d, ignoreCase = true) || it.equals(t, ignoreCase = true) }
         }
+        fun parcourir(n: AccessibilityNodeInfo?, profondeur: Int): AccessibilityNodeInfo? {
+            if (n == null || profondeur > 40) return null
+            if (correspond(n)) return n
+            for (i in 0 until n.childCount) parcourir(n.getChild(i), profondeur + 1)?.let { return it }
+            return null
+        }
+        for (racine in racines()) parcourir(racine, 0)?.let { return it }
         return null
     }
 
