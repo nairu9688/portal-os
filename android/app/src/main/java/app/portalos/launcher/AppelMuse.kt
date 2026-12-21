@@ -1,55 +1,126 @@
 package app.portalos.launcher
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
- * Service d'accessibilité limité à Muse (com.facebook.aura) : quand Portal OS vient d'ouvrir l'overlay de Muse,
- * il touche « Démarrer un appel vocal » pour passer directement en appel (réponses lues à voix haute, sous-titres).
- * Il ne fait rien d'autre et seulement dans les secondes qui suivent la demande.
+ * Service d'accessibilité limité à Muse (com.facebook.aura) :
+ *  - quand Portal OS vient d'ouvrir l'overlay de Muse, il touche « Démarrer un appel vocal » (réponses lues, sous-titres) ;
+ *  - pendant cet appel, si les sous-titres ne bougent plus pendant 7 s (10 s au premier tour), il touche « Terminer l'appel »,
+ *    comme Gemini qui se ferme tout seul quand on ne lui parle plus.
+ * Il ne touche à rien d'autre, et seulement pour un appel lancé depuis Portal OS.
  *
- * Activation (une fois, par adb) :
- *   settings put secure enabled_accessibility_services app.portalos.launcher/.AppelMuse
- *   settings put secure accessibility_enabled 1
+ * Activation (une fois, par adb), en gardant les services déjà actifs :
+ *   settings put secure enabled_accessibility_services <existants>:app.portalos.launcher/.AppelMuse
  */
 class AppelMuse : AccessibilityService() {
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (SystemClock.elapsedRealtime() > appelJusqua) return
-        if (event?.packageName?.toString() != PAQUET) return
-        val bouton = chercherBouton() ?: return
-        val cible = generateSequence(bouton) { it.parent }.firstOrNull { it.isClickable } ?: bouton
-        if (cible.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-            appelJusqua = 0
-            Log.i(MainActivity.TAG, "Muse : appel vocal démarré automatiquement")
+    private val principal = Handler(Looper.getMainLooper())
+    private var appelActif = false
+    private var debutAppel = 0L
+    private var derniereActivite = 0L
+    private var echanges = 0
+    private var signature = ""
+
+    private val surveillance = object : Runnable {
+        override fun run() {
+            if (!appelActif) return
+            val maintenant = SystemClock.elapsedRealtime()
+            val fin = chercher(LIBELLES_FIN)
+            if (fin == null && maintenant - debutAppel > 4_000) {
+                // Plus de bouton « Terminer » : l'appel a été raccroché à la main.
+                appelActif = false
+                return
+            }
+            val delai = if (echanges <= 1) DELAI_PREMIER_TOUR else DELAI_SILENCE
+            if (fin != null && maintenant - derniereActivite > delai) {
+                cliquer(fin)
+                appelActif = false
+                Log.i(MainActivity.TAG, "Muse : appel terminé après ${delai / 1000} s sans échange")
+                return
+            }
+            principal.postDelayed(this, 1_000)
         }
     }
 
-    private fun chercherBouton(): AccessibilityNodeInfo? {
-        val racines = buildList {
-            rootInActiveWindow?.let { add(it) }
-            runCatching { windows }.getOrNull()?.forEach { w -> w.root?.let { add(it) } }
-        }
-        for (racine in racines) {
-            if (racine.packageName?.toString() != PAQUET) continue
-            for (libelle in LIBELLES) {
-                racine.findAccessibilityNodeInfosByText(libelle)
-                    ?.firstOrNull { it.contentDescription?.toString()?.equals(libelle, ignoreCase = true) == true || it.text?.toString()?.equals(libelle, ignoreCase = true) == true }
-                    ?.let { return it }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.packageName?.toString() != PAQUET) return
+        val maintenant = SystemClock.elapsedRealtime()
+
+        if (maintenant < appelJusqua) {
+            val bouton = chercher(LIBELLES_APPEL) ?: return
+            if (cliquer(bouton)) {
+                appelJusqua = 0
+                appelActif = true
+                debutAppel = maintenant
+                derniereActivite = maintenant
+                echanges = 0
+                signature = ""
+                principal.removeCallbacks(surveillance)
+                principal.postDelayed(surveillance, 1_000)
+                Log.i(MainActivity.TAG, "Muse : appel vocal démarré automatiquement")
             }
-            racine.findAccessibilityNodeInfosByViewId("hatch-voice-call-button")?.firstOrNull()?.let { return it }
+            return
+        }
+
+        if (appelActif) {
+            // Les sous-titres changent quand Muse parle (et quand on lui parle) : c'est notre signe de vie.
+            val texte = textesVisibles()
+            if (texte != signature) {
+                if (texte.isNotBlank() && signature.isBlank()) echanges++
+                signature = texte
+                derniereActivite = maintenant
+            }
+        }
+    }
+
+    private fun racines(): List<AccessibilityNodeInfo> = buildList {
+        rootInActiveWindow?.let { add(it) }
+        runCatching { windows }.getOrNull()?.forEach { w -> w.root?.let { add(it) } }
+    }.filter { it.packageName?.toString() == PAQUET }
+
+    private fun chercher(libelles: List<String>): AccessibilityNodeInfo? {
+        for (racine in racines()) for (libelle in libelles) {
+            racine.findAccessibilityNodeInfosByText(libelle)
+                ?.firstOrNull {
+                    it.contentDescription?.toString()?.equals(libelle, ignoreCase = true) == true ||
+                        it.text?.toString()?.equals(libelle, ignoreCase = true) == true
+                }
+                ?.let { return it }
         }
         return null
+    }
+
+    private fun cliquer(noeud: AccessibilityNodeInfo): Boolean {
+        val cible = generateSequence(noeud) { it.parent }.firstOrNull { it.isClickable } ?: noeud
+        return cible.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    /** Tous les textes affichés par Muse (les sous-titres), mis bout à bout. */
+    private fun textesVisibles(): String {
+        val morceaux = mutableListOf<String>()
+        fun parcourir(n: AccessibilityNodeInfo?, profondeur: Int) {
+            if (n == null || profondeur > 30) return
+            n.text?.toString()?.takeIf { it.isNotBlank() }?.let { morceaux += it }
+            for (i in 0 until n.childCount) parcourir(n.getChild(i), profondeur + 1)
+        }
+        racines().forEach { parcourir(it, 0) }
+        return morceaux.joinToString("\n")
     }
 
     override fun onInterrupt() {}
 
     companion object {
         const val PAQUET = "com.facebook.aura"
-        private val LIBELLES = listOf("Démarrer un appel vocal", "Start voice call", "Iniciar llamada de voz")
+        private const val DELAI_SILENCE = 7_000L
+        private const val DELAI_PREMIER_TOUR = 10_000L
+        private val LIBELLES_APPEL = listOf("Démarrer un appel vocal", "Start voice call", "Iniciar llamada de voz")
+        private val LIBELLES_FIN = listOf("Terminer l’appel", "Terminer l'appel", "End call", "Finalizar llamada")
 
         /** Heure limite (elapsedRealtime) jusqu'à laquelle on doit lancer l'appel ; 0 = rien à faire. */
         @Volatile var appelJusqua: Long = 0
