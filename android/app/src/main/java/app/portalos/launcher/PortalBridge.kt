@@ -108,6 +108,8 @@ class PortalBridge(private val activity: Activity) {
     @JavascriptInterface
     fun launchApp(packageName: String): Boolean {
         MainActivity.ouvertureVolontaire = System.currentTimeMillis()
+        // Le récepteur AirPlay s'ouvre toujours en petite fenêtre flottante, avec une croix pour la fermer.
+        if (packageName == MainActivity.PAQUET_AIRPLAY) return FenetreFlottante.ouvrir(activity, packageName)
         val intent = pm.getLaunchIntentForPackage(packageName) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching { activity.startActivity(intent); true }.getOrElse {

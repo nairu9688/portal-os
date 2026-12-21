@@ -193,9 +193,16 @@ class MainActivity : Activity() {
         if (dejaAuPremierPlan) return
         if (System.currentTimeMillis() - ouvertureVolontaire < 5000) return // Naïm a ouvert l'app lui-même
         if (appAuPremierPlan() != PAQUET_AIRPLAY) return
-        if (LectureEnCours.paquetEnLecture() != PAQUET_AIRPLAY) return
-        Log.i(TAG, "AirPlay au premier plan pour de la musique : retour dans Portal OS")
+        val musique = LectureEnCours.paquetEnLecture() == PAQUET_AIRPLAY
+        Log.i(TAG, "AirPlay s'est ouvert tout seul : retour dans Portal OS" + if (musique) "" else ", AirPlay en fenêtre flottante")
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        // Pour de la musique on n'a pas besoin de l'app ; sinon (connexion, vidéo) on la garde en petite fenêtre.
+        if (!musique && FenetreFlottante.disponible(this)) {
+            android.os.Handler(mainLooper).postDelayed({
+                ouvertureVolontaire = System.currentTimeMillis()
+                FenetreFlottante.ouvrir(this, PAQUET_AIRPLAY)
+            }, 300)
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
