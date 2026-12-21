@@ -16,9 +16,15 @@ object SonsAssistant {
     private const val TAUX = 44100
     private var attente: AudioTrack? = null
 
-    private fun piste(echantillons: ShortArray, boucle: Boolean): AudioTrack {
+    /** `appel` : sur le canal de la voix de Gemini (mode communication), sinon sur le volume média. */
+    private fun piste(echantillons: ShortArray, boucle: Boolean, appel: Boolean = false): AudioTrack {
         val t = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(if (appel) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
             .setAudioFormat(AudioFormat.Builder().setSampleRate(TAUX).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
             .setBufferSizeInBytes(echantillons.size * 2)
             .setTransferMode(AudioTrack.MODE_STATIC)
@@ -35,7 +41,7 @@ object SonsAssistant {
             val t = i.toDouble() / TAUX
             val onde = 0.5 - 0.5 * kotlin.math.cos(2 * PI * t / 1.6) // monte et redescend sur la boucle
             val v = (sin(2 * PI * 523.25 * t) + 0.6 * sin(2 * PI * 659.25 * t)) / 1.6
-            (v * onde * 0.10 * Short.MAX_VALUE).toInt().toShort()
+            (v * onde * 0.42 * Short.MAX_VALUE).toInt().toShort()
         }
     }
 
@@ -48,7 +54,7 @@ object SonsAssistant {
             val f = 420 + 520 * (t / 0.16)
             phase += 2 * PI * f / TAUX
             val env = (1 - exp(-t * 300)) * exp(-t * 22)
-            (sin(phase) * env * 0.45 * Short.MAX_VALUE).toInt().toShort()
+            (sin(phase) * env * 0.95 * Short.MAX_VALUE).toInt().toShort()
         }
     }
 
@@ -65,7 +71,7 @@ object SonsAssistant {
     fun connecte() {
         arreterAttente()
         runCatching {
-            val t = piste(blop, boucle = false)
+            val t = piste(blop, boucle = false, appel = true)
             t.play()
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ t.release() }, 600)
         }

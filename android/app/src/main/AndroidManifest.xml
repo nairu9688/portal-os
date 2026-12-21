@@ -25,6 +25,10 @@
 
     <!-- Bulle « revenir à Portal OS » par-dessus l'interface Portal d'origine. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Savoir quelle app est au premier plan (l'app AirPlay qui surgit) : accordée par ADB (appops GET_USAGE_STATS). -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 

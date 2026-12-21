@@ -170,6 +170,31 @@ class MainActivity : Activity() {
         super.onStop()
         val ecranAllume = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive
         if (ecranAllume && !isFinishing && !isChangingConfigurations) BulleRetour.montrer(this)
+        // L'app AirPlay passe au premier plan toute seule quand l'iPhone envoie de la musique : si elle ne fait
+        // que jouer du son (pas de recopie vidéo), on revient dans Portal OS (la musique continue).
+        android.os.Handler(mainLooper).postDelayed({ revenirSiAirplayAudio() }, 1500)
+    }
+
+    private fun appAuPremierPlan(): String? = runCatching {
+        val usm = getSystemService(USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+        val fin = System.currentTimeMillis()
+        val evts = usm.queryEvents(fin - 10_000, fin)
+        val e = android.app.usage.UsageEvents.Event()
+        var dernier: String? = null
+        while (evts.hasNextEvent()) {
+            evts.getNextEvent(e)
+            if (e.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) dernier = e.packageName
+        }
+        dernier
+    }.getOrNull()
+
+    private fun revenirSiAirplayAudio() {
+        if (dejaAuPremierPlan) return
+        if (System.currentTimeMillis() - ouvertureVolontaire < 5000) return // Naïm a ouvert l'app lui-même
+        if (appAuPremierPlan() != PAQUET_AIRPLAY) return
+        if (LectureEnCours.paquetEnLecture() != PAQUET_AIRPLAY) return
+        Log.i(TAG, "AirPlay au premier plan pour de la musique : retour dans Portal OS")
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -234,6 +259,9 @@ class MainActivity : Activity() {
 
     companion object {
         const val TAG = "PortalOS"
+        const val PAQUET_AIRPLAY = "io.github.jqssun.airplay"
+        /** Heure de la dernière app ouverte depuis Portal OS (on ne la referme pas). */
+        @Volatile var ouvertureVolontaire = 0L
         private const val CHOIX_PHOTO = 41
         const val START_URL = "https://appassets.androidplatform.net/assets/web/index.html"
     }

@@ -107,6 +107,7 @@ class PortalBridge(private val activity: Activity) {
     /** Lance une app par son nom de paquet. Renvoie false si elle n'est pas installée. */
     @JavascriptInterface
     fun launchApp(packageName: String): Boolean {
+        MainActivity.ouvertureVolontaire = System.currentTimeMillis()
         val intent = pm.getLaunchIntentForPackage(packageName) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching { activity.startActivity(intent); true }.getOrElse {
@@ -270,9 +271,20 @@ class PortalBridge(private val activity: Activity) {
         tryStart(Intent("android.intent.action.VOICE_COMMAND").setPackage("com.anthropic.claude").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) ||
             launchApp("com.anthropic.claude")
 
-    /** Lance un appel vocal avec Muse (Meta) : l'action publique START_VOICE_CALL de l'app. */
+    /**
+     * Muse (Meta) : son action d'appel est réservée aux partenaires de Meta. Muse est réglée comme assistant
+     * du système : on demande à Android de l'afficher par-dessus l'écran (comme un assistant), sinon l'app s'ouvre.
+     */
     @JavascriptInterface
-    fun museAppel(): Boolean = tryStart(Intent("com.facebook.aura.action.START_VOICE_CALL").setPackage("com.facebook.aura").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun museAppel(): Boolean {
+        var ok = false
+        activity.runOnUiThread {
+            ok = runCatching { activity.showAssist(android.os.Bundle()) }.getOrDefault(false)
+            Log.i(MainActivity.TAG, "Muse : assistant système ${if (ok) "affiché" else "indisponible"}")
+            if (!ok) tryStart(Intent(Intent.ACTION_ASSIST).setPackage("com.facebook.aura").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        return pm.getLaunchIntentForPackage("com.facebook.aura") != null
+    }
 
     /* ---------------- Bibliothèque de musique (Apple Music) ---------------- */
 

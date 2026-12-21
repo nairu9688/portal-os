@@ -88,6 +88,9 @@ object LectureEnCours {
         EvenementsWeb.emettre("media", etatJson())
     }
 
+    /** Paquet de l'app qui joue en ce moment (null si rien). */
+    fun paquetEnLecture(): String? = controleur?.takeIf { it.playbackState?.state == PlaybackState.STATE_PLAYING || it.metadata != null }?.packageName
+
     fun etatJson(): String {
         val c = controleur ?: return "null"
         val m = c.metadata ?: return "null"
