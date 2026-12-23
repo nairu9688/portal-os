@@ -13,16 +13,18 @@ import { Cadran } from "../ui/Cadran";
 import { ONGLETS_POSSIBLES } from "../ui/Chrome";
 import { uid } from "../lib/store";
 import type { IA } from "../lib/types";
+import { ReglagesCamera } from "./ReglagesCamera";
 import { Bouton, BoutonRond, cx, EnTete, Interrupteur, Panneau, Segments } from "../ui/base";
 import { COULEURS, DEGRADES, IMAGES, importerPhoto, MAX_PHOTOS, photosFond, styleFond, supprimerPhoto } from "../lib/fonds";
 
-type Section = "apparence" | "veille" | "accueil" | "telecommande" | "sources" | "assistant" | "memoire" | "ecran" | "appareil";
+type Section = "apparence" | "veille" | "accueil" | "telecommande" | "camera" | "sources" | "assistant" | "memoire" | "ecran" | "appareil";
 
 const SECTIONS: { id: Section; nom: string }[] = [
   { id: "apparence", nom: "Thème et fond" },
   { id: "veille", nom: "Écran de veille" },
   { id: "accueil", nom: "Accueil et routines" },
   { id: "telecommande", nom: "Télécommande" },
+  { id: "camera", nom: "Caméra et présence" },
   { id: "sources", nom: "Comptes et sources" },
   { id: "assistant", nom: "Assistant" },
   { id: "memoire", nom: "Ce dont je me souviens" },
@@ -34,7 +36,7 @@ function maj(p: Partial<R>) {
   reglages.set((r) => ({ ...r, ...p }));
 }
 
-function Ligne({ titre, texte, children }: { titre: string; texte?: string; children?: ReactNode }) {
+export function Ligne({ titre, texte, children }: { titre: string; texte?: string; children?: ReactNode }) {
   return (
     <div className="flex min-h-[72px] items-center gap-6 border-b border-white/10 py-3">
       <div className="flex min-w-0 grow flex-col">
@@ -896,7 +898,9 @@ function ReglagesTelecommande() {
     };
   }, []);
   if (!infos) return <p className="texte-2 py-4 text-[20px]">La télécommande demande la dernière version de Portal OS.</p>;
-  const lien = infos.adresse && code ? `${infos.adresse}/#code=${code}` : "";
+  // La clé de la caméra n'existe que dans ce QR code : de l'écran à l'appareil photo, sans passer par le réseau.
+  const cle = code ? bridge.telecommandeCle() : "";
+  const lien = infos.adresse && code ? `${infos.adresse}/#code=${code}${cle ? `&cle=${cle}` : ""}` : "";
   return (
     <>
       <Ligne titre="Télécommande" texte="Pilote Portal OS depuis ton iPhone, dans Safari, sur le même Wi-Fi. Rien à installer.">
@@ -1049,7 +1053,7 @@ function Appareil() {
 
 export function Reglages() {
   const [section, setSection] = useState<Section>("apparence");
-  const contenu = { apparence: <Apparence />, veille: <ReglagesVeille />, accueil: <Accueil />, telecommande: <ReglagesTelecommande />, sources: <Sources />, assistant: <Assistant />, memoire: <Memoire />, ecran: <Ecran />, appareil: <Appareil /> }[section];
+  const contenu = { apparence: <Apparence />, veille: <ReglagesVeille />, accueil: <Accueil />, telecommande: <ReglagesTelecommande />, camera: <ReglagesCamera />, sources: <Sources />, assistant: <Assistant />, memoire: <Memoire />, ecran: <Ecran />, appareil: <Appareil /> }[section];
   return (
     <div className="flex h-full flex-col gap-5">
       <EnTete titre="Réglages" />

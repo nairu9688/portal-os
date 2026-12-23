@@ -5,6 +5,7 @@
  */
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const URL_BASE = process.env.URL_BASE ?? "http://localhost:4173";
@@ -37,6 +38,25 @@ await page.route("**/api/associer", async (r) => {
   if (code === "482913") await r.fulfill({ json: { jeton: jetonAttendu } });
   else await r.fulfill({ status: 403, json: { erreur: "Code incorrect." } });
 });
+// Côté Portal du canal chiffré, avec l'AES-GCM de Node (indépendant de la bibliothèque de la page).
+const CLE = randomBytes(32);
+const DEFI = "c0ffee";
+let numero = 0;
+const chiffrer = (sens, contenu) => {
+  const nonce = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", CLE, nonce).setAAD(Buffer.from(`portal-camera-v1|${sens}|${DEFI}`));
+  const tete = Buffer.alloc(8);
+  tete.writeUInt32BE(++numero, 4);
+  return Buffer.concat([nonce, c.update(Buffer.concat([tete, contenu])), c.final(), c.getAuthTag()]);
+};
+const dechiffrer = (b64) => {
+  const o = Buffer.from(b64, "base64");
+  const d = createDecipheriv("aes-256-gcm", CLE, o.subarray(0, 12)).setAAD(Buffer.from(`portal-camera-v1|ordre|${DEFI}`));
+  d.setAuthTag(o.subarray(-16));
+  return JSON.parse(Buffer.concat([d.update(o.subarray(12, -16)), d.final()]).subarray(8).toString());
+};
+const JPEG = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAAIAAgBAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AKpgH//Z", "base64");
+let camera = { autorisee: true, usage: null, surveillance: { activee: true, bloquee: false, minutes: 15, enCours: false } };
 await page.routeWebSocket(/\/ws$/, (s) => {
   prise = s;
   const dire = (o) => s.send(JSON.stringify(o));
@@ -50,6 +70,17 @@ await page.routeWebSocket(/\/ws$/, (s) => {
       dire({ t: "web", v: WEB });
       dire({ t: "media", v: { titre: "La Media Vuelta", artiste: "Luis Miguel", album: "Segundo Romance", dureeMs: 170000, positionMs: 42000, horodatage: Date.now(), enLecture: true, source: "Apple Music", paquet: "com.apple.android.music" } });
       dire({ t: "pochette", v: PIXEL });
+      dire({ t: "camera", v: camera, defi: DEFI });
+    } else if (m.t === "cam") {
+      const o = dechiffrer(m.v);
+      recus.push({ t: "cam-clair", ...o });
+      if (o.op !== "ouvrir") return;
+      const ok = o.code === "246810";
+      dire({ t: "cam", v: chiffrer("reponse", Buffer.from(JSON.stringify(ok ? { ok, minutes: 15 } : { ok, message: "Code incorrect." }))).toString("base64") });
+      if (ok) for (let i = 0; i < 3; i++) s.send(chiffrer("image", JPEG));
+    } else if (m.t === "camera-couper") {
+      camera = { ...camera, autorisee: false };
+      dire({ t: "camera", v: camera, defi: DEFI });
     } else if (m.t === "apps") {
       dire({ t: "apps", v: APPS.map(([label, p]) => ({ label, package: p })) });
       APPS.forEach(([, p]) => dire({ t: "icone", pkg: p, v: PIXEL }));
@@ -154,6 +185,32 @@ prise.send(JSON.stringify({ t: "web", v: { ...WEB, theme: "aube", ecran: "agenda
 await page.locator("header", { hasText: "Agenda" }).waitFor();
 await page.locator(".zone-defile").evaluate((e) => e.scrollTo(0, 0));
 await capture("portal-aube");
+
+// Caméra : sans la clé du QR code, rien à voir
+await page.getByText("associe de nouveau ce téléphone").waitFor();
+verifier("caméra : refusée sans la clé du QR code", (await page.getByRole("button", { name: "Voir la pièce" }).count()) === 0);
+await page.goto("about:blank");
+await page.goto(`${URL_BASE}/telecommande.html#code=482913&cle=${CLE.toString("base64url")}`);
+await page.getByTestId("pave").waitFor();
+verifier("clé absente du réseau", !JSON.stringify(recus).includes(CLE.toString("base64url")));
+await onglet("Portal");
+await page.getByRole("button", { name: "Voir la pièce" }).click();
+await page.getByLabel("Ton code de surveillance").fill("111111");
+await page.getByText("Code incorrect.").waitFor();
+verifier("caméra : mauvais code refusé", true);
+await capture("camera-code");
+await page.getByLabel("Ton code de surveillance").fill("246810");
+await page.getByAltText("La pièce, vue par le Portal").waitFor();
+verifier("caméra : image déchiffrée", await page.getByAltText("La pièce, vue par le Portal").evaluate((i) => i.decode().then(() => i.naturalWidth === 8)));
+await lisible("caméra");
+await capture("camera-direct");
+verifier("code jamais envoyé en clair", !recus.some((m) => m.t !== "cam-clair" && JSON.stringify(m).includes("246810")));
+await page.getByRole("button", { name: "Arrêter" }).click();
+await attendre("caméra : arrêt", (m) => m.t === "cam-clair" && m.op === "fermer");
+await page.getByRole("button", { name: "Couper la caméra" }).click();
+await attendre("caméra : tout couper", (m) => m.t === "camera-couper");
+await page.getByText("dans le centre de contrôle").waitFor();
+await capture("camera-coupee");
 
 // Apps
 await onglet("Apps");

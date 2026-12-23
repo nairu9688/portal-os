@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { ActionTelecommande, AppDistante, ControlesDistants, EtatWeb, MediaDistant } from "./protocole";
+import { Canal, depuisB64, lireCle, versB64 } from "./canal";
+import type { ActionTelecommande, AppDistante, CameraDistante, ControlesDistants, EtatWeb, MediaDistant } from "./protocole";
 
 /** Connexion au Portal : jeton du téléphone, WebSocket, et dernier état reçu. */
 
@@ -16,11 +17,27 @@ export interface Etat {
   apps: AppDistante[] | null;
   icones: Record<string, string>;
   annonce: { id: number; texte: string; ok: boolean } | null;
+  camera: CameraDistante | null;
+  /** Ce téléphone a reçu la clé de la caméra (par le QR code). */
+  cle: boolean;
+  vue: Vue;
 }
 
+/** Ce que voit le téléphone par la caméra du Portal. */
+export interface Vue {
+  phase: "fermee" | "ouverture" | "direct";
+  image: string | null;
+  /** Fin prévue (heure du téléphone). */
+  fin: number;
+  message: string | null;
+}
+const VUE_FERMEE: Vue = { phase: "fermee", image: null, fin: 0, message: null };
+
 const CLE = "portal-jeton";
+const CLE_CAMERA = "portal-cle-camera";
 let etat: Etat = {
   phase: "connexion", pointeur: false, ecart: 0, web: null, media: null, pochette: null, controles: null, apps: null, icones: {}, annonce: null,
+  camera: null, cle: false, vue: VUE_FERMEE,
 };
 const abonnes = new Set<() => void>();
 
@@ -57,18 +74,31 @@ function lireJeton(): string | null {
   return adresse().get("jeton") ?? garde;
 }
 
-function garderJeton(j: string | null) {
+/** Clé de la caméra : dans l'adresse (écran d'accueil) ou la mémoire de Safari, comme le jeton. */
+function cleCamera(): string | null {
+  let garde: string | null = null;
   try {
-    if (j) localStorage.setItem(CLE, j);
-    else localStorage.removeItem(CLE);
+    garde = localStorage.getItem(CLE_CAMERA);
   } catch {
     /* navigation privée */
   }
-  history.replaceState(null, "", j ? `#jeton=${j}` : location.pathname);
+  return adresse().get("cle") ?? garde;
+}
+
+function garderJeton(j: string | null, cle: string | null = null) {
+  try {
+    for (const [k, v] of [[CLE, j], [CLE_CAMERA, cle]] as const) {
+      if (v) localStorage.setItem(k, v);
+      else localStorage.removeItem(k);
+    }
+  } catch {
+    /* navigation privée */
+  }
+  history.replaceState(null, "", j ? `#jeton=${j}${cle ? `&cle=${cle}` : ""}` : location.pathname);
 }
 
 /** Échange le code affiché sur le Portal contre un jeton. Renvoie un message d'erreur, ou null si tout va bien. */
-export async function associer(code: string): Promise<string | null> {
+export async function associer(code: string, cle: string | null = null): Promise<string | null> {
   let rep: Response;
   try {
     rep = await fetch("/api/associer", { method: "POST", body: JSON.stringify({ code }) });
@@ -77,7 +107,7 @@ export async function associer(code: string): Promise<string | null> {
   }
   const r = (await rep.json().catch(() => ({}))) as { jeton?: string; erreur?: string };
   if (!r.jeton) return r.erreur ?? "Association impossible.";
-  garderJeton(r.jeton);
+  garderJeton(r.jeton, lireCle(cle) ? cle : null);
   connecter();
   return null;
 }
@@ -101,19 +131,26 @@ function connecter() {
   maj({ phase: "connexion" });
   const s = new WebSocket(`ws://${location.host}/ws`);
   ws = s;
+  s.binaryType = "arraybuffer";
   s.onopen = () => s.send(JSON.stringify({ t: "jeton", v: jeton }));
-  s.onmessage = (e) => ws === s && recevoir(JSON.parse(String(e.data)));
+  s.onmessage = (e) => {
+    if (ws !== s) return;
+    if (typeof e.data === "string") recevoir(JSON.parse(e.data));
+    else recevoirImage(new Uint8Array(e.data as ArrayBuffer));
+  };
   s.onclose = () => {
     if (ws !== s) return;
     ws = null;
     clearInterval(vie);
+    canal = null;
+    if (etat.vue.phase !== "fermee") finirVue("Connexion au Portal perdue");
     if (etat.phase === "association") return;
     maj({ phase: "connexion" });
     relance = window.setTimeout(connecter, Math.min(5000, 500 * 2 ** essais++));
   };
 }
 
-function recevoir(m: { t: string; v?: unknown; id?: string; pkg?: string; pointeur?: boolean; heure?: number }) {
+function recevoir(m: { t: string; v?: unknown; id?: string; pkg?: string; pointeur?: boolean; heure?: number; defi?: string | null }) {
   derniereReponse = Date.now();
   switch (m.t) {
     case "refuse":
@@ -141,6 +178,14 @@ function recevoir(m: { t: string; v?: unknown; id?: string; pkg?: string; pointe
       return maj({ pochette: m.v as string | null });
     case "controles":
       return maj({ controles: m.v as ControlesDistants });
+    case "camera": {
+      const cle = lireCle(cleCamera());
+      if (!m.defi || !cle) canal = null;
+      else if (canal?.defi !== m.defi) canal = new Canal(cle, m.defi);
+      return maj({ camera: m.v as CameraDistante, cle: !!canal });
+    }
+    case "cam":
+      return recevoirReponse(String(m.v));
     case "apps":
       return maj({ apps: m.v as AppDistante[] });
     case "icone":
@@ -157,6 +202,59 @@ export function envoyer(m: Record<string, unknown>): boolean {
   if (ws?.readyState !== WebSocket.OPEN) return false;
   ws.send(JSON.stringify(m));
   return true;
+}
+
+/* ---------- Caméra ---------- */
+
+let canal: Canal | null = null;
+let signes = 0;
+
+function ordre(o: Record<string, unknown>) {
+  if (canal) envoyer({ t: "cam", v: versB64(canal.chiffrer("ordre", new TextEncoder().encode(JSON.stringify(o)))) });
+}
+
+export function ouvrirCamera(code: string) {
+  if (!canal) return;
+  maj({ vue: { ...VUE_FERMEE, phase: "ouverture" } });
+  ordre({ op: "ouvrir", code });
+}
+
+function recevoirReponse(v: string) {
+  const clair = canal?.dechiffrer("reponse", depuisB64(v));
+  if (!clair) return;
+  const r = JSON.parse(new TextDecoder().decode(clair)) as { ok: boolean; fin?: boolean; message?: string; minutes?: number };
+  if (!r.ok) return finirVue(r.fin ? `Vue arrêtée : ${r.message}` : (r.message ?? "Refusé"));
+  maj({ vue: { ...etat.vue, fin: Date.now() + (r.minutes ?? 15) * 60_000 } });
+  clearInterval(signes);
+  // Sans ce signe de vie, le Portal coupe la caméra au bout de 12 s.
+  signes = window.setInterval(() => ordre({ op: "vie" }), 4000);
+}
+
+function recevoirImage(o: Uint8Array) {
+  if (etat.vue.phase === "fermee") return;
+  const jpeg = canal?.dechiffrer("image", o);
+  if (!jpeg) return;
+  const avant = etat.vue.image;
+  maj({ vue: { ...etat.vue, phase: "direct", image: URL.createObjectURL(new Blob([jpeg as BlobPart], { type: "image/jpeg" })) } });
+  // L'ancienne image reste valable le temps que la nouvelle s'affiche.
+  if (avant) setTimeout(() => URL.revokeObjectURL(avant), 1000);
+}
+
+function finirVue(message: string | null) {
+  clearInterval(signes);
+  if (etat.vue.image) URL.revokeObjectURL(etat.vue.image);
+  maj({ vue: { ...VUE_FERMEE, message } });
+}
+
+export function fermerCamera() {
+  if (etat.vue.phase !== "fermee") ordre({ op: "fermer" });
+  finirVue(null);
+}
+
+/** Coupe toute la caméra de Portal OS. Volontairement impossible à annuler d'ici : la réactivation se fait sur le Portal. */
+export function couperCameraPortal() {
+  finirVue(null);
+  annoncer(envoyer({ t: "camera-couper" }) ? "Caméra coupée. Elle se réactive sur le Portal." : "Le Portal n'est pas joignable", etat.phase === "connecte");
 }
 
 const attendues = new Set<string>();
@@ -187,15 +285,19 @@ export function regler(cle: "volume" | "luminosite", v: number) {
 
 export function demarrer() {
   const code = adresse().get("code");
+  const cle = adresse().get("cle");
   if (code) {
     history.replaceState(null, "", location.pathname);
-    void associer(code).then((erreur) => {
+    void associer(code, cle).then((erreur) => {
       if (!erreur) return;
       annoncer(erreur, false);
       connecter();
     });
   } else connecter();
+  // Téléphone rangé ou page quittée : la caméra se coupe tout de suite.
+  addEventListener("pagehide", fermerCamera);
   document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" && etat.vue.phase !== "fermee") fermerCamera();
     if (document.visibilityState !== "visible" || etat.phase === "association") return;
     essais = 0;
     if (ws?.readyState !== WebSocket.OPEN || Date.now() - derniereReponse > 20_000) connecter();

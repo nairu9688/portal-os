@@ -47,6 +47,13 @@ export interface ControlesDistants {
   luminosite: number;
 }
 
+/** État de la caméra du Portal. */
+export interface CameraDistante {
+  autorisee: boolean;
+  usage: "gemini" | "surveillance" | null;
+  surveillance: { activee: boolean; bloquee: boolean; minutes: number; enCours: boolean };
+}
+
 export interface AppDistante {
   label: string;
   package: string;

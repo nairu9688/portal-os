@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { bridge, on } from "./lib/bridge";
-import { activerNuit, aller, navigation, reglages, scene as sceneEtat } from "./lib/etat";
+import { activerNuit, aller, luxAuto, navigation, reglages, scene as sceneEtat } from "./lib/etat";
 import { brancherRoutines } from "./lib/actions";
 import type { Ecran } from "./lib/types";
 import { BarreBas, BarreHaut } from "./ui/Chrome";
@@ -28,6 +28,7 @@ import { Routines } from "./screens/Routines";
 import { Reglages } from "./screens/Reglages";
 import { Portrait } from "./screens/Portrait";
 import { brancherTelecommande } from "./lib/telecommande";
+import { brancherPresence, ecranNoir } from "./lib/presence";
 
 const ECRANS: Record<Ecran, () => ReactNode> = {
   accueil: () => <Accueil />,
@@ -80,6 +81,7 @@ export function App() {
   const veilleEnCours = veilleActive.use();
   const tve = lecteurTve.use();
   const assistantOuvert = assistant.use().ouvert;
+  const noir = ecranNoir.use();
   useVeilleAutomatique();
   // Cadre photo en portrait : les photos importées défilent, quel que soit le fond choisi.
   const fondDemande = scene.portrait && r.portrait === "cadre" && photos.length > 0 ? "photos" : r.fond;
@@ -107,11 +109,13 @@ export function App() {
     const off3 = on("nuit", (v) => activerNuit(v === true || v === "true"));
     // Ordres de la télécommande (iPhone), et état publié pour elle.
     const off4 = brancherTelecommande();
+    const off5 = brancherPresence();
     return () => {
       off1();
       off2();
       off3();
       off4();
+      off5();
       document.removeEventListener("visibilitychange", surRetour);
     };
   }, []);
@@ -185,6 +189,8 @@ export function App() {
           </div>
         </div>
       )}
+      {/* Personne dans la pièce : écran noir (la détection de présence, elle, continue). Un toucher rallume. */}
+      {noir && <div className="fixed inset-0 z-[80] bg-black" data-testid="ecran-noir" />}
     </div>
   );
 }
@@ -226,7 +232,7 @@ function useVeilleAutomatique() {
     return () => {
       clearInterval(t);
       // Retour à la luminosité choisie (−1 : celle d'Android).
-      bridge.setBrightness(reglages.get().luminosite);
+      bridge.setBrightness(luxAuto.get() ?? reglages.get().luminosite);
     };
   }, [active]);
 }

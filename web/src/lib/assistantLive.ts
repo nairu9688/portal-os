@@ -5,6 +5,7 @@ import { chargerMeteo, libelleMeteo } from "./meteo";
 import { ajouterDevoir, ajouterPostIt, arreterChrono, demarrerChrono, lirePlanningPlus, MATIERES_PP } from "./planningPlus";
 import { jouerPlaylist, jouerRaccourci, jouerRecherche, raccourcisMusique, raccourciPour } from "./musique";
 import { adressesIcal, prochainesEpreuves } from "./sources";
+import { camera, videoGemini } from "./camera";
 import { memoire } from "./store";
 import { sujets } from "./dailyBrief";
 import { CATALOGUE, journauxChoisis, lancerDernierJournal, ouvrirDirect } from "./rtve";
@@ -87,6 +88,7 @@ function consignes(): string {
         .map((m) => `« ${m.phrases.concat(m.nom).join(" », « ")} » → playlist ${m.playlist}${m.aleatoire ? " en aléatoire" : ""}`)
         .join(" ; ") +
       ". Pour un artiste, un titre ou un album, appelle jouer_musique.",
+    "Caméra : tu ne vois rien tant qu'elle est coupée. Allume-la avec l'outil camera quand Naïm veut te montrer quelque chose, sinon laisse-la coupée. Quand tu la reçois, aide-le sur ce qu'il montre (objet, exercice, document) ; si l'image est floue ou coupée, dis-lui comment la placer. Ne commente ni son apparence ni sa chambre.",
     "Prépa : tu peux lancer ou arrêter une session de travail Planning Plus (chrono), ajouter un post-it ou un devoir.",
     memoire ? `Ce dont tu te souviens sur Naïm :\n${memoire}` : "",
   ]
@@ -165,6 +167,12 @@ const OUTILS = [
     name: "devoir",
     description: "Ajoute un devoir à faire dans Planning Plus.",
     parameters: { type: "object", properties: { titre: { type: "string" } }, required: ["titre"] },
+  },
+  {
+    name: "camera",
+    description:
+      "Allume ou coupe la caméra du Portal, pour voir ce que Naïm te montre. Appelle-la avec « allumer » dès qu'il dit « regarde », « regarde ça », « tu vois ? », « qu'est-ce que c'est ? » en montrant quelque chose, et « couper » quand il a fini ou le demande.",
+    parameters: { type: "object", properties: { action: { type: "string", enum: ["allumer", "couper"] } }, required: ["action"] },
   },
   { name: "mode_nuit", description: "Passe le Portal en mode nuit (écran sombre, heure et planning).", parameters: { type: "object", properties: {} } },
   {
@@ -347,6 +355,16 @@ export async function executer(nom: string, args: Record<string, unknown>): Prom
       signaler(`Minuteur ${m.nom} : ${min} min`);
       return { ok: true };
     }
+    case "camera": {
+      if (args.action !== "allumer") {
+        void videoGemini(false);
+        signaler("Caméra coupée");
+        return { ok: true };
+      }
+      const r2 = await videoGemini(true);
+      if (!r2.ok) return { erreur: r2.message };
+      return { ok: true, note: "La caméra est allumée : tu reçois maintenant les images. Réponds d'après ce que tu vois." };
+    }
     case "mode_nuit":
       setTimeout(() => {
         fermerAssistant();
@@ -418,7 +436,8 @@ function armerSilence() {
     () => {
       if (assistant.get().phase === "ecoute") fermerAssistant();
     },
-    premierTour ? 10000 : 7000,
+    // Caméra allumée : on laisse le temps de montrer, de chercher l'exercice, de réfléchir.
+    camera.get().usage === "gemini" ? 45000 : premierTour ? 10000 : 7000,
   );
 }
 
@@ -498,6 +517,14 @@ export function ouvrirAssistant() {
     outils: OUTILS,
   });
 }
+
+// La caméra vient de s'allumer ou de se couper : le compte à rebours repart avec la bonne durée.
+let usageAvant = camera.get().usage;
+camera.subscribe(() => {
+  if (camera.get().usage === usageAvant) return;
+  usageAvant = camera.get().usage;
+  if (assistant.get().ouvert && assistant.get().phase === "ecoute") armerSilence();
+});
 
 export function fermerAssistant() {
   clearTimeout(silence);

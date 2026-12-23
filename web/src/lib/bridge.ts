@@ -49,6 +49,8 @@ export interface HttpResponse {
   body: string;
 }
 
+import type { EtatCamera, EtatCameraComplet } from "./camera";
+
 type Listener = (payload: unknown) => void;
 
 interface NativeRaw {
@@ -100,6 +102,17 @@ interface NativeRaw {
   setBluetooth(actif: boolean): boolean;
   openWifiPanel(): boolean;
   openBluetoothSettings(): boolean;
+  cameraEtat?(): string;
+  cameraAutoriser?(oui: boolean): void;
+  cameraGemini?(actif: boolean): void;
+  surveillanceActiver?(oui: boolean): void;
+  surveillanceCode?(code: string): boolean;
+  surveillanceMinutes?(minutes: number): void;
+  surveillanceDebloquer?(): void;
+  surveillanceArreter?(): void;
+  presenceActiver?(oui: boolean): void;
+  lumiereActiver?(oui: boolean): void;
+  telecommandeCle?(): string;
   telecommandeInfos?(): string;
   telecommandeAssocier?(ouvert: boolean): string;
   telecommandeActiver?(active: boolean): void;
@@ -116,7 +129,7 @@ export interface InfosTelecommande {
   /** Le service d'accessibilité est actif : pointeur, défilement et texte possibles. */
   pointeur: boolean;
   codeValide: boolean;
-  appareils: { id: string; nom: string; date: number; connecte: boolean }[];
+  appareils: { id: string; nom: string; date: number; connecte: boolean; camera?: boolean }[];
 }
 
 export interface Controles {
@@ -243,6 +256,17 @@ function emettreSimule(nom: string, donnees: unknown) {
   setTimeout(() => window.__portal?.emit(nom, JSON.stringify(donnees)), 0);
 }
 
+let cameraSimulee: EtatCamera = {
+  autorisee: true, usage: null, enDirect: false,
+  surveillance: { activee: false, codeChoisi: false, bloquee: false, minutes: 15, enCours: false },
+};
+function majCamera(p: Partial<EtatCamera>) {
+  cameraSimulee = { ...cameraSimulee, ...p };
+  emettreSimule("camera", cameraSimulee);
+}
+/** JPEG gris de 8 × 8 pixels. */
+const IMAGE_SIMULEE = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/wAALCAAIAAgBAREA/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AKpgH//Z";
+
 const simulation: NativeRaw = {
   getDeviceInfo: () =>
     JSON.stringify({
@@ -324,6 +348,24 @@ const simulation: NativeRaw = {
   },
   openWifiPanel: () => true,
   openBluetoothSettings: () => true,
+  cameraEtat: () =>
+    JSON.stringify({
+      ...cameraSimulee,
+      historique: [{ usage: "gemini", qui: "Gemini", debut: Date.now() - 7200_000, fin: Date.now() - 7100_000 }],
+      presence: { active: true, permise: true, dernier: Date.now() - 12_000 },
+    }),
+  cameraAutoriser: (oui) => majCamera({ autorisee: oui, usage: oui ? cameraSimulee.usage : null }),
+  cameraGemini: (actif) => {
+    majCamera({ usage: actif ? "gemini" : null, enDirect: actif });
+    if (actif) setTimeout(() => window.__portal?.emit("camera-image", IMAGE_SIMULEE), 60);
+  },
+  surveillanceActiver: (oui) => majCamera({ surveillance: { ...cameraSimulee.surveillance, activee: oui } }),
+  surveillanceCode: () => {
+    majCamera({ surveillance: { ...cameraSimulee.surveillance, codeChoisi: true } });
+    return true;
+  },
+  surveillanceMinutes: (minutes) => majCamera({ surveillance: { ...cameraSimulee.surveillance, minutes } }),
+  telecommandeCle: () => "A".repeat(43),
   telecommandeInfos: () => JSON.stringify({ active: true, adresse: "http://192.168.1.42:8723", erreur: null, pointeur: true, codeValide: true, appareils: [{ id: "a1", nom: "iPhone", date: Date.now() - 86400000, connecte: true }] } satisfies InfosTelecommande),
   telecommandeAssocier: (o) => (o ? "482913" : ""),
   telecommandeActiver: () => {},
@@ -432,6 +474,17 @@ export const bridge = {
   setLuminositeSysteme: (v: number) => n.setSystemBrightness?.(v),
   setBluetooth: (actif: boolean) => n.setBluetooth?.(actif) ?? false,
   ouvrirWifi: () => n.openWifiPanel?.(),
+  cameraEtat: (): EtatCameraComplet | null => (n.cameraEtat ? parse<EtatCameraComplet | null>(n.cameraEtat(), null) : null),
+  cameraAutoriser: (oui: boolean) => n.cameraAutoriser?.(oui),
+  cameraGemini: (actif: boolean) => n.cameraGemini?.(actif),
+  surveillanceActiver: (oui: boolean) => n.surveillanceActiver?.(oui),
+  surveillanceCode: (code: string) => n.surveillanceCode?.(code) ?? false,
+  surveillanceMinutes: (minutes: number) => n.surveillanceMinutes?.(minutes),
+  surveillanceDebloquer: () => n.surveillanceDebloquer?.(),
+  surveillanceArreter: () => n.surveillanceArreter?.(),
+  presenceActiver: (oui: boolean) => n.presenceActiver?.(oui),
+  lumiereActiver: (oui: boolean) => n.lumiereActiver?.(oui),
+  telecommandeCle: (): string => n.telecommandeCle?.() ?? "",
   telecommandeInfos: (): InfosTelecommande | null => (n.telecommandeInfos ? parse<InfosTelecommande | null>(n.telecommandeInfos(), null) : null),
   telecommandeAssocier: (ouvert: boolean): string => n.telecommandeAssocier?.(ouvert) ?? "",
   telecommandeActiver: (active: boolean) => n.telecommandeActiver?.(active),

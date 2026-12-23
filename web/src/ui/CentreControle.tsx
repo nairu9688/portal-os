@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeftRight, Bluetooth, Eye, EyeOff, BluetoothOff, Lock, Moon, RotateCw, Settings2, SlidersHorizontal, Sun, Volume1, Volume2, VolumeX, Wifi, WifiOff, X } from "lucide-react";
+import { ArrowLeftRight, Bluetooth, Camera, CameraOff, Eye, EyeOff, BluetoothOff, Lock, Moon, RotateCw, Settings2, SlidersHorizontal, Sun, Volume1, Volume2, VolumeX, Wifi, WifiOff, X } from "lucide-react";
 import { bridge, on, type Controles } from "../lib/bridge";
 import { activerNuit, aller, reglages, scene } from "../lib/etat";
 import { useMedia } from "../lib/media";
+import { camera } from "../lib/camera";
 import { memoire } from "../lib/store";
 import { veilleReglages } from "../lib/veille";
 import { Commandes, Pochette } from "../widgets/medias";
@@ -34,10 +35,10 @@ function Tuile({ actif, icone, titre, detail, onClick, testId }: { actif?: boole
       onClick={onClick}
       data-testid={testId}
       aria-pressed={actif}
-      className={cx("appui flex min-h-[96px] min-w-0 flex-1 flex-col justify-between rounded-[26px] p-4 text-left", actif ? "bg-white text-encre" : "creux")}
+      className={cx("appui flex min-h-[76px] min-w-0 items-center gap-3 rounded-[26px] px-4 py-3 text-left", actif ? "bg-white text-encre" : "creux")}
     >
-      <span className={cx("flex h-[40px] w-[40px] items-center justify-center rounded-full", actif ? "bg-marine text-white" : "bg-white/15")}>{icone}</span>
-      <span className="flex flex-col">
+      <span className={cx("flex h-[44px] w-[44px] flex-none items-center justify-center rounded-full", actif ? "bg-marine text-white" : "bg-white/15")}>{icone}</span>
+      <span className="flex min-w-0 flex-col">
         <span className="truncate text-[19px] font-semibold leading-[24px]">{titre}</span>
         {detail && <span className={cx("truncate text-[17px] leading-[22px]", actif ? "text-encre/70" : "texte-2")}>{detail}</span>}
       </span>
@@ -90,6 +91,7 @@ export function CentreControle() {
   const r = reglages.use();
   const media = useMedia();
   const veille = veilleReglages.use();
+  const cam = camera.use();
 
   // Relit l'état à chaque ouverture (Wi-Fi, luminosité changés ailleurs).
   useEffect(() => {
@@ -112,7 +114,7 @@ export function CentreControle() {
           </BoutonRond>
         </div>
 
-        <div className="flex gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <Tuile
             testId="tuile-wifi"
             actif={!!c?.wifiConnecte}
@@ -152,6 +154,14 @@ export function CentreControle() {
             titre="Photos"
             detail={veille.photosMasquees ? "Masquées" : "Visibles"}
             onClick={() => veilleReglages.set((v) => ({ ...v, photosMasquees: !v.photosMasquees }))}
+          />
+          <Tuile
+            testId="tuile-camera"
+            actif={cam.autorisee}
+            icone={cam.autorisee ? <Camera size={22} /> : <CameraOff size={22} />}
+            titre="Caméra"
+            detail={!cam.autorisee ? "Tout est coupé" : cam.usage === "surveillance" ? "Surveillance" : cam.usage === "gemini" ? "Gemini te voit" : "Au repos"}
+            onClick={() => bridge.cameraAutoriser(!cam.autorisee)}
           />
           <Tuile
             testId="tuile-nuit"

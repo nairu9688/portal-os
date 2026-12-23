@@ -152,10 +152,13 @@ export function aller(ecran: Ecran) {
   navigation.set((n) => ({ ...n, ecran, modifier: false }));
 }
 
+/** Luminosité calculée d'après la lumière de la pièce (null : réglage manuel). Voir lib/presence.ts. */
+export const luxAuto = memoire<number | null>(null);
+
 export function activerNuit(actif: boolean) {
   navigation.set((n) => ({ ...n, nuit: actif, modifier: false }));
   const r = reglages.get();
-  bridge.setBrightness(actif ? r.nuit.luminosite : r.luminosite);
+  bridge.setBrightness(actif ? r.nuit.luminosite : luxAuto.get() ?? r.luminosite);
 }
 
 // Les routines sont recopiées côté natif pour être déclenchées même app fermée.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { BellRing, Check, SendHorizontal, Timer, X } from "lucide-react";
+import { BellRing, Check, SendHorizontal, Timer, Video, VideoOff, X } from "lucide-react";
 import { assistant, ecrireAssistant, fermerAssistant, minuteurs, type Carte, type Phase } from "../lib/assistantLive";
+import { camera, erreurCamera, imageCamera, videoGemini } from "../lib/camera";
 import { reglages } from "../lib/etat";
 import { memoire } from "../lib/store";
 import { useMaintenant } from "../lib/horloge";
@@ -109,32 +110,86 @@ function CarteVisuelle({ c }: { c: Carte }) {
   );
 }
 
-/** L'assistant vocal en quasi plein écran : sphère, transcription, réponse, cartes visuelles. */
+/** Bouton de la caméra : Naïm montre quelque chose à Gemini, ou coupe. */
+function BoutonCamera({ actif, attente, onClick }: { actif: boolean; attente: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      data-testid="camera-gemini"
+      aria-pressed={actif}
+      disabled={attente}
+      onClick={onClick}
+      className={cx(
+        "appui flex h-[72px] flex-none items-center gap-3 rounded-full px-7 text-[20px] font-semibold",
+        actif ? "bg-white text-encre" : "border border-white/25 bg-white/10",
+        attente && "opacity-60",
+      )}
+    >
+      {actif ? <VideoOff size={26} strokeWidth={1.75} /> : <Video size={26} strokeWidth={1.75} />}
+      {attente ? "Ouverture…" : actif ? "Couper la caméra" : "Montrer"}
+    </button>
+  );
+}
+
+/** Ce que Gemini voit. Image en miroir, comme dans une glace : plus simple pour viser. Gemini, lui, la reçoit à l'endroit. */
+function VueCamera({ phase, compacte }: { phase: Phase; compacte: boolean }) {
+  const image = imageCamera.use();
+  return (
+    <div
+      className={cx("apparition relative flex-none overflow-hidden rounded-[32px] bg-black/60 transition-[width] duration-300 portrait:w-full", compacte ? "w-[520px]" : "w-[720px]")}
+      style={{ aspectRatio: "16 / 9", boxShadow: phase === "parle" ? "0 0 0 3px #A9BCFF, 0 0 60px rgba(49,134,255,0.45)" : "0 0 0 1px rgba(255,255,255,0.25)" }}
+      data-testid="vue-camera"
+    >
+      {image ? (
+        <img src={image} alt="Ce que Gemini voit" className="h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} />
+      ) : (
+        <span className="flex h-full items-center justify-center text-[20px] text-white/70">La caméra s'allume…</span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * L'assistant vocal en plein écran. Sans caméra : la conversation occupe tout l'écran.
+ * Avec : ce que Gemini voit à gauche, ce qu'il répond à droite. Le haut au centre est laissé au témoin de caméra du système.
+ */
 export function AssistantPleinEcran() {
   const a = assistant.use();
   const { nom } = reglages.use().assistant;
+  const cam = camera.use();
+  const erreurCam = erreurCamera.use();
   const [texte, setTexte] = useState("");
+  const [attente, setAttente] = useState(false);
   const reponse = useRef<HTMLDivElement>(null);
   useEffect(() => {
     reponse.current?.scrollTo({ top: reponse.current.scrollHeight, behavior: "smooth" });
   }, [a.reponse]);
   if (!a.ouvert) return null;
   const avecCartes = a.cartes.length > 0;
+  const voit = cam.usage === "gemini";
+  const basculer = () => {
+    if (voit) return void videoGemini(false);
+    setAttente(true);
+    void videoGemini(true).finally(() => setAttente(false));
+  };
+  const invite = a.phase === "ecoute" && !a.entendu ? (voit ? "Montre-moi, et pose ta question." : `Parle, ${nom} t'écoute.`) : "";
 
   return (
-    <div className="absolute inset-0 z-40 flex flex-col gap-6 bg-black/60 p-10 text-white backdrop-blur-2xl" data-testid="assistant-vocal">
-      <div className="flex items-center gap-6">
-        <Etoile phase={a.phase} niveau={a.niveau} />
+    <div className="absolute inset-0 z-40 flex flex-col gap-6 bg-black/60 p-8 text-white backdrop-blur-2xl" data-testid="assistant-vocal">
+      <div className="flex h-[96px] flex-none items-center gap-4">
+        <div className="-m-3 flex-none" style={{ transform: "scale(0.8)" }}>
+          <Etoile phase={a.phase} niveau={a.niveau} />
+        </div>
         <div className="flex min-w-0 grow flex-col">
-          <span className="text-[34px] font-semibold leading-[40px]">{nom}</span>
+          <span className="text-[30px] font-semibold leading-[36px]">{nom}</span>
           <span className="text-[20px] text-white/70" role="status">
             {a.erreur ?? LIBELLE[a.phase]}
             {a.cle === "secours" && !a.erreur && " · clé payante"}
           </span>
         </div>
         {a.action && (
-          <span className="apparition flex items-center gap-2 rounded-full bg-white/15 px-5 py-3 text-[19px] font-semibold">
-            <Check size={22} /> {a.action}
+          <span className="apparition flex max-w-[340px] items-center gap-2 rounded-full bg-white/15 px-5 py-3 text-[19px] font-semibold">
+            <Check size={22} className="flex-none" /> <span className="truncate">{a.action}</span>
           </span>
         )}
         <BoutonRond label="Fermer l'assistant" onClick={fermerAssistant} taille={64}>
@@ -142,17 +197,28 @@ export function AssistantPleinEcran() {
         </BoutonRond>
       </div>
 
-      <div className="flex min-h-0 grow gap-8">
-        <div className="flex min-w-0 grow flex-col gap-5">
-          {a.entendu && <p className="text-[24px] italic leading-[32px] text-white/65">« {a.entendu.trim()} »</p>}
+      <div className="flex min-h-0 grow gap-8 portrait:flex-col">
+        {voit && (
+          <div className="flex min-h-0 flex-none flex-col gap-4 portrait:w-full" style={{ maxWidth: "100%" }}>
+            <VueCamera phase={a.phase} compacte={avecCartes} />
+            {a.entendu && <p className={cx("line-clamp-3 text-[22px] italic leading-[30px] text-white/65 portrait:w-full", avecCartes ? "w-[520px]" : "w-[720px]")}>« {a.entendu.trim()} »</p>}
+          </div>
+        )}
+        <div className="flex min-h-0 min-w-0 grow flex-col gap-4 portrait:flex-[2]">
+          {!voit && a.entendu && <p className="line-clamp-3 flex-none text-[22px] italic leading-[30px] text-white/65">« {a.entendu.trim()} »</p>}
           <div ref={reponse} className="defile min-h-0 grow">
-            <p className={cx("font-medium", avecCartes ? "text-[30px] leading-[42px]" : "text-[38px] leading-[52px]")}>
-              {a.reponse.trim() || (a.phase === "ecoute" && !a.entendu ? `Parle, ${nom} t'écoute.` : "")}
-            </p>
+            <p className={cx("font-medium", voit ? "text-[26px] leading-[37px]" : avecCartes ? "text-[30px] leading-[42px]" : "text-[38px] leading-[52px]")}>{a.reponse.trim() || invite}</p>
+            {voit && avecCartes && (
+              <div className="flex flex-col gap-4 pt-5">
+                {[...a.cartes].reverse().map((c) => (
+                  <CarteVisuelle key={c.id} c={c} />
+                ))}
+              </div>
+            )}
           </div>
         </div>
-        {avecCartes && (
-          <div className="defile flex w-[520px] flex-none flex-col gap-4 pr-1">
+        {!voit && avecCartes && (
+          <div className="defile flex w-[520px] flex-none flex-col gap-4 pr-1 portrait:max-h-[45%] portrait:w-full">
             {[...a.cartes].reverse().map((c) => (
               <CarteVisuelle key={c.id} c={c} />
             ))}
@@ -160,24 +226,33 @@ export function AssistantPleinEcran() {
         )}
       </div>
 
-      <form
-        className="flex items-center gap-3 rounded-full border border-white/25 bg-white/10 py-2 pl-7 pr-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (texte.trim()) ecrireAssistant(texte.trim());
-          setTexte("");
-        }}
-      >
-        <input
-          className="min-w-0 grow bg-transparent text-[21px] outline-none placeholder:text-white/55"
-          placeholder="Ou écris ta demande…"
-          value={texte}
-          onChange={(e) => setTexte(e.target.value)}
-        />
-        <button type="submit" aria-label="Envoyer" className="appui flex h-[56px] w-[56px] items-center justify-center rounded-full bg-white text-encre">
-          <SendHorizontal size={24} strokeWidth={1.75} />
-        </button>
-      </form>
+      {erreurCam && (
+        <p role="alert" className="apparition flex-none self-start rounded-full bg-[#7A1F2B] px-6 py-3 text-[19px] font-semibold">
+          {erreurCam}
+        </p>
+      )}
+
+      <div className="flex flex-none items-center gap-4">
+        <BoutonCamera actif={voit} attente={attente && !voit} onClick={basculer} />
+        <form
+          className="flex min-w-0 grow items-center gap-3 rounded-full border border-white/25 bg-white/10 py-[7px] pl-7 pr-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (texte.trim()) ecrireAssistant(texte.trim());
+            setTexte("");
+          }}
+        >
+          <input
+            className="min-w-0 grow bg-transparent text-[21px] outline-none placeholder:text-white/55"
+            placeholder="Ou écris ta demande…"
+            value={texte}
+            onChange={(e) => setTexte(e.target.value)}
+          />
+          <button type="submit" aria-label="Envoyer" className="appui flex h-[56px] w-[56px] flex-none items-center justify-center rounded-full bg-white text-encre">
+            <SendHorizontal size={24} strokeWidth={1.75} />
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
