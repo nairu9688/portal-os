@@ -169,8 +169,8 @@ const OUTILS = [
   { name: "mode_nuit", description: "Passe le Portal en mode nuit (écran sombre, heure et planning).", parameters: { type: "object", properties: {} } },
   {
     name: "journal_espagnol",
-    description: "Lance un journal télévisé espagnol de RTVE en rediffusion (le plus récent des journaux choisis par Naïm), ou le direct de La 1 ou de 24 Horas.",
-    parameters: { type: "object", properties: { quoi: { type: "string", enum: ["dernier_journal", "direct_la1", "direct_24h"] } }, required: ["quoi"] },
+    description: "Lance un journal télévisé espagnol de RTVE en rediffusion (le plus récent des journaux choisis par Naïm), ou le direct de 24 Horas.",
+    parameters: { type: "object", properties: { quoi: { type: "string", enum: ["dernier_journal", "direct_24h"] } }, required: ["quoi"] },
   },
   {
     name: "agenda",
@@ -356,8 +356,7 @@ export async function executer(nom: string, args: Record<string, unknown>): Prom
     case "journal_espagnol":
       setTimeout(() => {
         fermerAssistant();
-        if (args.quoi === "direct_la1") ouvrirDirect("la1");
-        else if (args.quoi === "direct_24h") ouvrirDirect("24h");
+        if (args.quoi === "direct_24h") ouvrirDirect("24h");
         else void lancerDernierJournal();
       }, 2500);
       return { ok: true, journaux: CATALOGUE.filter((c) => journauxChoisis.get().includes(c.id)).map((c) => c.nom) };

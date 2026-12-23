@@ -57,7 +57,7 @@ export async function executerTelecommande(action: string, v: string): Promise<R
       return { ok: true };
     case "journal":
       degager();
-      if (v === "la1" || v === "24h") ouvrirDirect(v);
+      if (v === "24h") ouvrirDirect(v);
       else if (v === "dernier") await lancerDernierJournal();
       return { ok: true };
     case "playlist": {

@@ -567,9 +567,8 @@ function Portal({ e }: { e: Etat }) {
         </div>
       </Section>
       <Section titre="Journaux espagnols">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <Tuile nom="Dernier journal" onClick={() => agir("journal", "dernier")}><Play size={26} strokeWidth={1.75} /></Tuile>
-          <Tuile nom="La 1 en direct" onClick={() => agir("journal", "la1")}><Radio size={26} strokeWidth={1.75} /></Tuile>
           <Tuile nom="24 Horas en direct" onClick={() => agir("journal", "24h")}><Radio size={26} strokeWidth={1.75} /></Tuile>
         </div>
       </Section>

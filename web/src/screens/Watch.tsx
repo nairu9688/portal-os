@@ -9,7 +9,7 @@ import { cx, EnTete } from "../ui/base";
 
 function lancer(app: AppConnue) {
   reglages.set((r) => ({ ...r, recentsWatch: [app.id, ...r.recentsWatch.filter((x) => x !== app.id)].slice(0, 4) }));
-  // RTVE : les journaux sont lus directement dans Portal OS (rediffusions, directs, VPN pour La 1).
+  // RTVE : les journaux sont lus directement dans Portal OS (rediffusions, 24 Horas en direct).
   if (app.id === "rtve") return aller("tve");
   ouvrir(app);
 }

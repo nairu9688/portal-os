@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Check, Lock, Play, Radio, Settings2 } from "lucide-react";
+import { Check, Play, Radio, Settings2 } from "lucide-react";
 import { CATALOGUE, DIRECTS, journauxChoisis, ouvrirDirect, ouvrirEpisode, useEpisodes, type Direct } from "../lib/rtve";
-import { phase, vpn } from "../lib/vpn";
 import { Bouton, cx, EnTete, Panneau, Vide } from "../ui/base";
 
 const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
@@ -25,7 +24,6 @@ export function Tve() {
   const [selection, setSelection] = useState<string | null>(choisis[0] ?? null);
   const [gerer, setGerer] = useState(false);
   const { data: episodes, erreur, chargement } = useEpisodes(gerer ? null : selection);
-  const etatVpn = vpn.use();
   const liste = CATALOGUE.filter((c) => choisis.includes(c.id));
 
   const basculer = (id: string) =>
@@ -65,11 +63,8 @@ export function Tve() {
               <Radio size={24} strokeWidth={1.75} className="flex-none text-[#FF6B6B]" />
               <span className="flex min-w-0 grow flex-col">
                 <span className="text-[21px] font-semibold leading-[27px]">{DIRECTS[k].nom}</span>
-                <span className="texte-2 text-[17px] leading-[22px]">
-                  {DIRECTS[k].vpn ? (phase(etatVpn) === "indisponible" ? "Réservé à l'Espagne, VPN à installer" : "Réservé à l'Espagne, VPN automatique") : "Accessible depuis la France"}
-                </span>
+                <span className="texte-2 text-[17px] leading-[22px]">L'info en continu</span>
               </span>
-              {DIRECTS[k].vpn && <Lock size={20} strokeWidth={1.75} className="texte-2 flex-none" />}
             </button>
           ))}
         </Panneau>

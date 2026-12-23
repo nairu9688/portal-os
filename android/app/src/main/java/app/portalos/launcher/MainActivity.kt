@@ -245,7 +245,6 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (VpnEspagne.resultat(this, requestCode, resultCode == RESULT_OK)) return
         if (requestCode != CHOIX_PHOTO) return super.onActivityResult(requestCode, resultCode, data)
         val uris = mutableListOf<Uri>()
         if (resultCode == RESULT_OK && data != null) {

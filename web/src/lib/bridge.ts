@@ -65,7 +65,6 @@ interface NativeRaw {
   takeImportConfig(): string | null;
   syncAlbum(lien: string): void;
   getAlbumPhotos(): string;
-  vpnEtat?(): string;
   assistantDemarrer?(config: string): void;
   assistantArreter?(): void;
   assistantOutils?(reponses: string): void;
@@ -80,8 +79,6 @@ interface NativeRaw {
   reveilEtat?(): string;
   museAppel?(): boolean;
   claudeVocal?(): boolean;
-  vpnDemarrer?(): void;
-  vpnArreter?(): void;
   importStorage(json: string): boolean;
   saveDownload(nom: string, contenu: string): boolean;
   setBrightness(value: number): void;
@@ -379,8 +376,6 @@ export const bridge = {
   /** Album iCloud de la veille : synchronisation (arrière-plan) et photos déjà sur le Portal. */
   synchroniserAlbum: (lien: string) => n.syncAlbum?.(lien),
   photosAlbum: <T>(): T[] => parse<T[]>(n.getAlbumPhotos?.() ?? "[]", []),
-  vpnEtat: <T>(defaut: T): T => parse<T>(n.vpnEtat?.() ?? "null", defaut) ?? defaut,
-  vpnDemarrer: () => n.vpnDemarrer?.(),
   assistantDemarrer: (config: object) => n.assistantDemarrer?.(JSON.stringify(config)),
   assistantArreter: () => n.assistantArreter?.(),
   assistantOutils: (reponses: object[]) => n.assistantOutils?.(JSON.stringify(reponses)),
@@ -410,7 +405,6 @@ export const bridge = {
     n.musiqueRechercher(paquet, recherche, type, aleatoire);
     return true;
   },
-  vpnArreter: () => n.vpnArreter?.(),
   /** Configuration déposée par le Mac via ADB (lue une seule fois). */
   configImportee: (): string | null => n.takeImportConfig?.() ?? null,
   /** Tous les réglages (JSON), pour la sauvegarde. */

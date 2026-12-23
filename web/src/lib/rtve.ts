@@ -6,7 +6,7 @@ import { useRessource } from "./ressource";
  * RTVE sans l'app RTVE Play (qui exige les services Google) : les flux publics de RTVE,
  * lus directement dans Portal OS. Les épisodes complets des journaux sont en DASH non chiffré,
  * lisibles depuis la France, et RTVE autorise leur lecture depuis une page web (CORS ouvert).
- * Le direct de La 1 est réservé à l'Espagne : il passe par le VPN espagnol.
+ * Le direct de La 1 est réservé à l'Espagne : il n'est pas proposé.
  */
 
 /** Journaux télévisés de RTVE dont les épisodes complets sont en ligne (identifiants de l'API RTVE). */
@@ -26,9 +26,8 @@ export const CATALOGUE: { id: string; nom: string; description: string }[] = [
 export const journauxChoisis = persisted<string[]>("rtve-journaux", CATALOGUE.map((c) => c.id));
 
 export const DIRECTS = {
-  la1: { nom: "La 1", url: "https://ztnr.rtve.es/ztnr/1688877.mpd", vpn: true },
   // 24 Horas : la version HLS est lisible depuis la France.
-  "24h": { nom: "24 Horas", url: "https://ztnr.rtve.es/ztnr/1694255.m3u8", vpn: false },
+  "24h": { nom: "24 Horas", url: "https://ztnr.rtve.es/ztnr/1694255.m3u8" },
 } as const;
 export type Direct = keyof typeof DIRECTS;
 

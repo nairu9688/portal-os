@@ -305,18 +305,6 @@ class PortalBridge(private val activity: Activity) {
     fun musiqueRechercher(paquet: String, recherche: String, type: String, aleatoire: Boolean) =
         BibliothequeMusique.rechercher(activity, paquet, recherche, type, aleatoire)
 
-    /* ---------------- VPN espagnol (RTVE) ---------------- */
-
-    /** État du VPN : app installée, profil présent, état de la connexion, serveur. */
-    @JavascriptInterface
-    fun vpnEtat(): String = VpnEspagne.etatJson(activity)
-
-    @JavascriptInterface
-    fun vpnDemarrer() = activity.runOnUiThread { VpnEspagne.demarrer(activity) }
-
-    @JavascriptInterface
-    fun vpnArreter() = activity.runOnUiThread { VpnEspagne.arreter(activity) }
-
     /* ---------------- Écran de veille : album iCloud ---------------- */
 
     /** Lance la synchronisation de l'album partagé (en arrière-plan ; évènements « veille-sync » et « veille-photos »). */

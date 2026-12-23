@@ -102,7 +102,7 @@ object Telecommande {
         clients.forEach { it.fermer() }
     }
 
-    /** Adresse IPv4 du Portal sur le Wi-Fi (le VPN éventuel est ignoré). */
+    /** Adresse IPv4 du Portal sur le Wi-Fi (un VPN éventuel est ignoré). */
     private fun ip(): String? = runCatching {
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback && !it.isPointToPoint && !it.name.startsWith("tun") }
