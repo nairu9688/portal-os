@@ -5,12 +5,14 @@ import { activerNuit, aller, navigation, reglages } from "./etat";
 import { jouerRaccourci, raccourcisMusique } from "./musique";
 import { lancerDernierJournal, lecteurTve, ouvrirDirect } from "./rtve";
 import type { Ecran } from "./types";
+import { centreOuvert } from "../ui/CentreControle";
 import { lancerVeille, quitterVeille, veilleActive } from "./veille";
 
 type Reponse = { ok: boolean; message?: string };
 
-/** Revient à l'interface normale : ni veille, ni nuit, ni vidéo, ni assistant par-dessus. */
+/** Revient à l'interface normale : ni veille, ni nuit, ni vidéo, ni assistant, ni centre de contrôle par-dessus. */
 function degager() {
+  centreOuvert.set(false);
   if (veilleActive.get()) quitterVeille();
   if (navigation.get().nuit) activerNuit(false);
   if (lecteurTve.get()) lecteurTve.set(null);

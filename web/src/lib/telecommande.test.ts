@@ -3,6 +3,7 @@ import { memeMedia } from "./media";
 import { bridge, type MediaState } from "./bridge";
 import { navigation, reglages } from "./etat";
 import { executerTelecommande } from "./telecommande";
+import { centreOuvert } from "../ui/CentreControle";
 import { veilleActive } from "./veille";
 
 describe("ordres de la télécommande", () => {
@@ -13,9 +14,11 @@ describe("ordres de la télécommande", () => {
   it("ouvre un écran et sort de la nuit et de la veille", async () => {
     navigation.set((n) => ({ ...n, nuit: true }));
     veilleActive.set(true);
+    centreOuvert.set(true);
     expect((await executerTelecommande("ecran", "agenda")).ok).toBe(true);
     expect(navigation.get()).toMatchObject({ ecran: "agenda", nuit: false });
     expect(veilleActive.get()).toBe(false);
+    expect(centreOuvert.get()).toBe(false);
   });
   it("refuse ce qu'elle ne connaît pas", async () => {
     expect((await executerTelecommande("ecran", "n-importe-quoi")).ok).toBe(false);
