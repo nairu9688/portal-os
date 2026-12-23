@@ -160,7 +160,7 @@ export function CentreControle() {
             actif={cam.autorisee}
             icone={cam.autorisee ? <Camera size={22} /> : <CameraOff size={22} />}
             titre="Caméra"
-            detail={!cam.autorisee ? "Tout est coupé" : cam.usage === "surveillance" ? "Surveillance" : cam.usage === "gemini" ? "Gemini te voit" : "Au repos"}
+            detail={!cam.autorisee ? "Tout est coupé" : cam.usage === "gemini" ? "Gemini te voit" : "Au repos"}
             onClick={() => bridge.cameraAutoriser(!cam.autorisee)}
           />
           <Tuile

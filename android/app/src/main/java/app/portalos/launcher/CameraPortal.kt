@@ -33,13 +33,13 @@ import java.io.ByteArrayOutputStream
 /**
  * Le seul endroit de Portal OS qui ouvre la caméra. Règles, dans cet ordre :
  *  1. l'interrupteur général (« Caméra autorisée ») doit être allumé ; le couper ferme tout, tout de suite ;
- *  2. un seul usage à la fois : Gemini, ou la surveillance ;
+ *  2. seul Gemini s'en sert, pendant une conversation, quand Naïm le demande ;
  *  3. le témoin doit être affiché à l'écran AVANT l'ouverture, sinon la caméra ne s'ouvre pas ;
- *  4. chaque usage est noté dans l'historique (début, fin, téléphone).
+ *  4. chaque usage est noté dans l'historique (début, fin).
  * Aucune image n'est enregistrée sur le Portal.
  */
 object CameraPortal {
-    enum class Usage { GEMINI, SURVEILLANCE }
+    enum class Usage { GEMINI }
 
     private const val TAG = "PortalOS-Camera"
     const val PERMISSION = 62
@@ -61,7 +61,6 @@ object CameraPortal {
     /** Change à chaque ouverture : les rappels d'une ouverture précédente sont ignorés. */
     @Volatile private var tour = 0
     private var debut = 0L
-    private var qui = ""
 
     private val prefs get() = ctx!!.getSharedPreferences("camera", Context.MODE_PRIVATE)
 
@@ -73,11 +72,10 @@ object CameraPortal {
 
     fun autorisee(): Boolean = ctx != null && prefs.getBoolean("autorisee", true)
 
-    /** Coupé : tout s'arrête immédiatement (Gemini, surveillance, présence). */
+    /** Coupé : tout s'arrête immédiatement (Gemini, présence). */
     fun autoriser(oui: Boolean) {
         prefs.edit().putBoolean("autorisee", oui).commit()
         if (!oui) {
-            Surveillance.fermer("caméra coupée")
             fermer(null)
         }
         Presence.actualiser()
@@ -87,19 +85,18 @@ object CameraPortal {
     /* ---------------- Ouverture et fermeture ---------------- */
 
     /**
-     * Ouvre la caméra. `surImage(jpeg, apercu)` reçoit au plus `ips` images par seconde.
+     * Ouvre la caméra. `surImage(jpeg)` reçoit au plus `ips` images par seconde.
      * Renvoie null si tout va bien, sinon la raison du refus.
      */
     @Synchronized
-    fun ouvrir(u: Usage, pour: String, ips: Int, surImage: (ByteArray) -> Unit, surFin: (String) -> Unit): String? {
+    fun ouvrir(u: Usage, ips: Int, surImage: (ByteArray) -> Unit, surFin: (String) -> Unit): String? {
         val c = ctx ?: return "Portal OS n'est pas prêt"
         if (!autorisee()) return "La caméra est coupée. Réactive-la dans les Réglages du Portal."
-        usage?.let { return if (it == u) null else if (it == Usage.GEMINI) "Gemini utilise déjà la caméra" else "La surveillance utilise déjà la caméra" }
+        if (usage == u) return null
         if (c.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return "Caméra non autorisée par Android"
         // Pas de témoin, pas de caméra.
-        if (!TemoinCamera.montrer(c, u, pour)) return "Le témoin de caméra ne peut pas s'afficher"
+        if (!TemoinCamera.montrer(c)) return "Le témoin de caméra ne peut pas s'afficher"
         usage = u
-        qui = pour
         debut = System.currentTimeMillis()
         enDirect = false
         val t = ++tour
@@ -287,7 +284,7 @@ object CameraPortal {
             return
         }
         var envoyee = 0L
-        ouvrir(Usage.GEMINI, "Gemini", 4, { jpeg ->
+        ouvrir(Usage.GEMINI, 4, { jpeg ->
             // Aperçu fluide à l'écran, une image par seconde pour Gemini (ce qu'il sait traiter).
             EvenementsWeb.emettre("camera-image", Base64.encodeToString(jpeg, Base64.NO_WRAP))
             val maintenant = SystemClock.elapsedRealtime()
@@ -314,7 +311,7 @@ object CameraPortal {
         runCatching {
             val l = JSONArray(prefs.getString("historique", "[]"))
             val garde = JSONArray()
-            garde.put(JSONObject().put("usage", u.name.lowercase()).put("qui", qui).put("debut", debut).put("fin", System.currentTimeMillis()))
+            garde.put(JSONObject().put("usage", u.name.lowercase()).put("debut", debut).put("fin", System.currentTimeMillis()))
             for (i in 0 until minOf(l.length(), 49)) garde.put(l.get(i))
             prefs.edit().putString("historique", garde.toString()).apply()
         }
@@ -324,7 +321,6 @@ object CameraPortal {
         .put("autorisee", autorisee())
         .put("usage", usage?.name?.lowercase() ?: JSONObject.NULL)
         .put("enDirect", enDirect)
-        .put("surveillance", Surveillance.etat())
 
     fun etatComplet(c: Context): String {
         if (ctx == null) attacher(c)

@@ -6,12 +6,11 @@
     <!-- Assistant vocal : micro, et mode « communication » pour l'annulation d'écho. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- Caméra : Gemini (sur demande) et surveillance (éteinte par défaut). Voir CameraPortal.kt. -->
+    <!-- Caméra : pour Gemini, sur demande. Voir CameraPortal.kt. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- Présence : lire « quelqu'un est là » dans le journal du système (accordée par ADB, pm grant … READ_LOGS). -->
     <uses-permission android:name="android.permission.READ_LOGS" tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Routines à l'heure pile (Android 12+ ; sans effet sur le Portal s'il est plus ancien). -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />

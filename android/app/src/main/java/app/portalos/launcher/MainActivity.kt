@@ -132,7 +132,6 @@ class MainActivity : Activity() {
 
         LectureEnCours.demarrer(this)
         CameraPortal.attacher(this)
-        Surveillance.attacher(this)
         Presence.attacher(this)
         Telecommande.attacher(this, bridge)
         traiter(intent)

@@ -71,20 +71,12 @@ await etape("centre de contrôle : tout couper", async () => {
   await page.getByTestId("tuile-camera").click();
   await page.getByTestId("tuile-camera").filter({ hasText: "Tout est coupé" }).waitFor();
 });
-await etape("réglages : la surveillance exige un code, tapé deux fois", async () => {
+await etape("réglages : interrupteur général et présence", async () => {
   await page.goto(BASE + "?ecran=reglages");
   await page.getByTestId("section-camera").click();
+  await page.getByRole("switch", { name: "Caméra autorisée" }).click();
+  await page.getByText("Tout est coupé dans Portal OS").waitFor();
   await photo("reglages");
-  await page.getByRole("switch", { name: "Surveillance possible" }).click();
-  const taper = async (c) => { for (const x of c) await page.getByTestId("choix-code").getByRole("button", { name: x, exact: true }).click(); };
-  await taper("246810");
-  await page.getByText("Tape-le une seconde fois").waitFor();
-  await photo("reglages-code");
-  await taper("246811");
-  await page.getByText("Les deux codes sont différents").waitFor();
-  await taper("246810");
-  await taper("246810");
-  await page.getByRole("switch", { name: "Surveillance possible", checked: true }).waitFor();
 });
 await etape("écran noir quand la pièce est vide, retour à l'arrivée ou d'un toucher", async () => {
   await page.clock.install();

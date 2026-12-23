@@ -4,14 +4,13 @@ import { memoire } from "./store";
 /** État de la caméra de Portal OS (voir CameraPortal.kt, qui décide de tout). */
 export interface EtatCamera {
   autorisee: boolean;
-  usage: "gemini" | "surveillance" | null;
+  usage: "gemini" | null;
   /** La première image est arrivée. */
   enDirect: boolean;
-  surveillance: { activee: boolean; codeChoisi: boolean; bloquee: boolean; minutes: number; enCours: boolean };
 }
 
 export interface EtatCameraComplet extends EtatCamera {
-  historique: { usage: string; qui: string; debut: number; fin: number }[];
+  historique: { usage: string; debut: number; fin: number }[];
   presence: { active: boolean; permise: boolean; dernier: number };
 }
 
@@ -19,7 +18,6 @@ export const CAMERA_ABSENTE: EtatCamera = {
   autorisee: false,
   usage: null,
   enDirect: false,
-  surveillance: { activee: false, codeChoisi: false, bloquee: false, minutes: 15, enCours: false },
 };
 
 export const camera = memoire<EtatCamera>(bridge.cameraEtat() ?? CAMERA_ABSENTE);

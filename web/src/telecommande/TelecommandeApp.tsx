@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as PE, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import {
-  ArrowLeft, Bell, BookOpen, CalendarDays, Camera, CameraOff, FastForward, GraduationCap, Grid2x2, Home, Keyboard, Languages, LayoutGrid, Moon, MousePointer2, Music, Newspaper,
+  ArrowLeft, Bell, BookOpen, CalendarDays, CameraOff, FastForward, GraduationCap, Grid2x2, Home, Keyboard, Languages, LayoutGrid, Moon, MousePointer2, Music, Newspaper,
   Pause, Play, Rewind, Settings, Sparkles, StickyNote, Sun, Timer, Tv, Volume2, X, Clock, Image as ImageIcone, Radio, SendHorizontal, Share,
 } from "lucide-react";
 import verre from "../../../design/wallpapers/verre-graphite.jpg";
@@ -9,7 +8,7 @@ import aube from "../../../design/wallpapers/aube-lac.jpg";
 import logoGemini from "../assets/gemini.svg";
 import { WATCH, resoudre } from "../data/apps";
 import { TuileWatch } from "../ui/LogosWatch";
-import { agir, annoncer, associer, couperCameraPortal, envoyer, fermerCamera, nouvelId, ouvrirCamera, regler, useEtat, type Etat } from "./connexion";
+import { agir, annoncer, associer, couperCameraPortal, envoyer, nouvelId, regler, useEtat, type Etat } from "./connexion";
 import { ECRANS_TELECOMMANDE, type MediaDistant } from "./protocole";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -626,115 +625,21 @@ function Portal({ e }: { e: Etat }) {
 /* Caméra                                                              */
 /* ------------------------------------------------------------------ */
 
+/** Couper toute la caméra de Portal OS à distance. La réactivation se fait sur le Portal. */
 function SectionCamera({ e }: { e: Etat }) {
-  const [ouverte, setOuverte] = useState(false);
   const c = e.camera;
   if (!c) return null;
-  const etatTexte = !c.autorisee
-    ? "Coupée. Elle se réactive sur le Portal, dans le centre de contrôle."
-    : !e.cle
-      ? "Pour voir la pièce, associe de nouveau ce téléphone en visant le QR code du Portal."
-      : !c.surveillance.activee
-        ? "La surveillance est éteinte. Elle s'active sur le Portal : Réglages, Caméra et présence."
-        : c.surveillance.bloquee
-          ? "Bloquée après 5 codes faux. Débloque-la sur le Portal."
-          : c.usage === "gemini"
-            ? "Gemini utilise la caméra en ce moment."
-            : null;
   return (
     <Section titre="Caméra">
-      {etatTexte && <p className="texte-2 px-1 text-[18px] leading-[25px]">{etatTexte}</p>}
-      <div className="grid grid-cols-2 gap-3">
-        {!etatTexte && (
-          <Tuile nom="Voir la pièce" onClick={() => setOuverte(true)}>
-            <Camera size={26} strokeWidth={1.75} />
-          </Tuile>
-        )}
-        {c.autorisee && (
-          <Tuile nom="Couper la caméra" onClick={couperCameraPortal}>
-            <CameraOff size={26} strokeWidth={1.75} />
-          </Tuile>
-        )}
-      </div>
-      {ouverte && (
-        <VueSurveillance
-          e={e}
-          fermer={() => {
-            fermerCamera();
-            setOuverte(false);
-          }}
-        />
+      <p className="texte-2 px-1 text-[18px] leading-[25px]">
+        {!c.autorisee ? "Coupée. Elle se réactive sur le Portal, dans le centre de contrôle." : c.usage ? "Gemini utilise la caméra en ce moment." : "Au repos."}
+      </p>
+      {c.autorisee && (
+        <Tuile nom="Couper la caméra" onClick={couperCameraPortal}>
+          <CameraOff size={26} strokeWidth={1.75} />
+        </Tuile>
       )}
     </Section>
-  );
-}
-
-function VueSurveillance({ e, fermer }: { e: Etat; fermer: () => void }) {
-  const { vue } = e;
-  const [code, setCode] = useState("");
-  const [, avancer] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => avancer((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
-  // Le code est redemandé à chaque ouverture, et jamais gardé.
-  useEffect(() => {
-    if (vue.phase === "fermee") setCode("");
-  }, [vue.phase]);
-  return createPortal(
-    <div role="dialog" aria-label="Voir la pièce" className="feuille fixed inset-0 z-40 flex flex-col bg-black text-white" style={{ paddingTop: "calc(var(--haut) + 12px)", paddingBottom: "calc(var(--bas) + 16px)" }}>
-      <div className="flex flex-none items-center justify-between px-4">
-        {vue.phase === "direct" ? (
-          <span className="flex items-center gap-3 rounded-full bg-[#C4242B] px-5 py-2.5 text-[18px] font-semibold tabular-nums">
-            <span className="h-3 w-3 animate-pulse rounded-full bg-white" /> En direct · {mmss(Math.max(0, vue.fin - Date.now()))}
-          </span>
-        ) : (
-          <h2 className="text-[24px] font-semibold">Voir la pièce</h2>
-        )}
-        <Rond label="Fermer la caméra" onClick={fermer}>
-          <X size={24} strokeWidth={1.75} />
-        </Rond>
-      </div>
-      <div className="flex min-h-0 grow items-center justify-center">
-        {vue.phase === "direct" && vue.image ? (
-          <img src={vue.image} alt="La pièce, vue par le Portal" className="max-h-full w-full object-contain" />
-        ) : vue.phase !== "fermee" ? (
-          <p className="text-[20px] text-white/75">Ouverture de la caméra…</p>
-        ) : (
-          <div className="flex w-full max-w-[420px] flex-col gap-4 px-6">
-            <label htmlFor="code-camera" className="text-center text-[20px] leading-[28px]">
-              Ton code de surveillance
-            </label>
-            <input
-              id="code-camera"
-              autoFocus
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              value={code}
-              onChange={(ev) => {
-                const c = ev.target.value.replace(/\D/g, "").slice(0, 6);
-                setCode(c);
-                if (c.length === 6) ouvrirCamera(c);
-              }}
-              className="h-[84px] w-full rounded-[28px] border border-white/30 bg-white/10 text-center text-[42px] font-semibold tracking-[0.24em] outline-none focus:border-white"
-            />
-            <p role="alert" className="min-h-[50px] text-center text-[18px] leading-[25px]">
-              {vue.message}
-            </p>
-          </div>
-        )}
-      </div>
-      <div className="flex flex-none flex-col gap-3 px-4">
-        <p className="text-center text-[17px] leading-[23px] text-white/60">Sur le Portal, l'écran est encadré de rouge tant que tu regardes. Rien n'est enregistré.</p>
-        {vue.phase !== "fermee" && (
-          <button onClick={fermer} className="appui h-[64px] rounded-full bg-white text-[20px] font-semibold text-encre">
-            Arrêter
-          </button>
-        )}
-      </div>
-    </div>,
-    document.body,
   );
 }
 

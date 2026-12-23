@@ -898,9 +898,7 @@ function ReglagesTelecommande() {
     };
   }, []);
   if (!infos) return <p className="texte-2 py-4 text-[20px]">La télécommande demande la dernière version de Portal OS.</p>;
-  // La clé de la caméra n'existe que dans ce QR code : de l'écran à l'appareil photo, sans passer par le réseau.
-  const cle = code ? bridge.telecommandeCle() : "";
-  const lien = infos.adresse && code ? `${infos.adresse}/#code=${code}${cle ? `&cle=${cle}` : ""}` : "";
+  const lien = infos.adresse && code ? `${infos.adresse}/#code=${code}` : "";
   return (
     <>
       <Ligne titre="Télécommande" texte="Pilote Portal OS depuis ton iPhone, dans Safari, sur le même Wi-Fi. Rien à installer.">
