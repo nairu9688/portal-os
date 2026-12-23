@@ -305,6 +305,40 @@ class PortalBridge(private val activity: Activity) {
     fun musiqueRechercher(paquet: String, recherche: String, type: String, aleatoire: Boolean) =
         BibliothequeMusique.rechercher(activity, paquet, recherche, type, aleatoire)
 
+    /* ---------------- Caméra, présence, surveillance ---------------- */
+
+    @JavascriptInterface
+    fun cameraEtat(): String = CameraPortal.etatComplet(activity)
+
+    /** Interrupteur général : coupé, plus rien dans Portal OS n'utilise la caméra. */
+    @JavascriptInterface
+    fun cameraAutoriser(oui: Boolean) = CameraPortal.autoriser(oui)
+
+    /** Gemini voit ce que montre la caméra (ou plus). */
+    @JavascriptInterface
+    fun cameraGemini(actif: Boolean) = CameraPortal.gemini(activity, actif)
+
+    @JavascriptInterface
+    fun surveillanceActiver(oui: Boolean) = Surveillance.activer(oui)
+
+    @JavascriptInterface
+    fun surveillanceCode(code: String): Boolean = Surveillance.choisirCode(code)
+
+    @JavascriptInterface
+    fun surveillanceMinutes(minutes: Int) = Surveillance.regler(minutes)
+
+    @JavascriptInterface
+    fun surveillanceDebloquer() = Surveillance.debloquer()
+
+    @JavascriptInterface
+    fun surveillanceArreter() = Surveillance.fermer("coupée sur le Portal")
+
+    @JavascriptInterface
+    fun presenceActiver(oui: Boolean) = Presence.activer(oui)
+
+    @JavascriptInterface
+    fun lumiereActiver(oui: Boolean) = Presence.lumiere(oui)
+
     /* ---------------- Écran de veille : album iCloud ---------------- */
 
     /** Lance la synchronisation de l'album partagé (en arrière-plan ; évènements « veille-sync » et « veille-photos »). */
@@ -446,6 +480,10 @@ class PortalBridge(private val activity: Activity) {
     /** Adresse, appareils associés, nombre de connectés : pour les Réglages. */
     @JavascriptInterface
     fun telecommandeInfos(): String = Telecommande.infosJson(activity)
+
+    /** Clé de la caméra pour le QR code affiché (vide sans association ouverte). Elle ne passe jamais par le réseau. */
+    @JavascriptInterface
+    fun telecommandeCle(): String = Telecommande.cleEnAttente()
 
     /** Ouvre (ou ferme) l'association d'un téléphone. Renvoie le code à 6 chiffres, vide si fermée. */
     @JavascriptInterface

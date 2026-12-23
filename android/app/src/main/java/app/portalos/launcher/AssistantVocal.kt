@@ -153,6 +153,8 @@ object AssistantVocal {
             .put("tools", outils)
             .put("inputAudioTranscription", JSONObject())
             .put("outputAudioTranscription", JSONObject())
+            // Avec la vidéo, une session est limitée à 2 minutes sans cette compression du passé.
+            .put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
     }
 
     private fun recevoir(text: String) {
@@ -213,6 +215,12 @@ object AssistantVocal {
     fun reponseOutils(json: String) {
         val reponses = runCatching { JSONArray(json) }.getOrNull() ?: return
         ws?.send(JSONObject().put("toolResponse", JSONObject().put("functionResponses", reponses)).toString())
+    }
+
+    /** Une image de la caméra. Faux tant que la conversation n'est pas prête. */
+    fun image(jpeg: ByteArray): Boolean {
+        if (!enCours || !pret) return false
+        return ws?.send("""{"realtimeInput":{"video":{"data":"${Base64.encodeToString(jpeg, Base64.NO_WRAP)}","mimeType":"image/jpeg"}}}""") ?: false
     }
 
     /** Message texte (par exemple une question tapée). */
@@ -335,6 +343,8 @@ object AssistantVocal {
 
     fun arreter(silencieux: Boolean = false) {
         SonsAssistant.arreterAttente()
+        // Gemini s'en va : ses yeux aussi.
+        CameraPortal.fermer(CameraPortal.Usage.GEMINI)
         val etait = enCours
         enCours = false
         pret = false

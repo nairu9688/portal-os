@@ -131,6 +131,9 @@ class MainActivity : Activity() {
         else registerReceiver(Controles.recepteur, Controles.filtre())
 
         LectureEnCours.demarrer(this)
+        CameraPortal.attacher(this)
+        Surveillance.attacher(this)
+        Presence.attacher(this)
         Telecommande.attacher(this, bridge)
         traiter(intent)
 
@@ -256,6 +259,7 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (CameraPortal.permission(requestCode, grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)) return
         if (AssistantVocal.permission(requestCode, grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)) return
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }

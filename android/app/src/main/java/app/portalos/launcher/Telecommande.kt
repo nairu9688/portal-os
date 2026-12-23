@@ -44,6 +44,8 @@ object Telecommande {
     @Volatile private var code: String? = null
     private var finCode = 0L
     private var essais = 0
+    /** Clé de la caméra proposée par le QR code affiché en ce moment. */
+    @Volatile private var cle: String? = null
 
     @Volatile private var web: JSONObject = JSONObject()
     private val hasard = SecureRandom()
@@ -126,9 +128,12 @@ object Telecommande {
     fun associer(ouvert: Boolean): String {
         essais = 0
         code = if (ouvert && serveur != null) nouveauCode() else null
+        cle = if (code != null) Base64.encodeToString(ByteArray(32).also { hasard.nextBytes(it) }, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING) else null
         finCode = System.currentTimeMillis() + DUREE_CODE_MS
         return code ?: ""
     }
+
+    fun cleEnAttente(): String = cle ?: ""
 
     /** Vérifie le code ; renvoie un jeton neuf, ou null. Cinq essais, puis il faut un nouveau code. */
     @Synchronized
@@ -147,7 +152,8 @@ object Telecommande {
         // On garde les 8 derniers téléphones.
         val garde = JSONArray()
         for (i in maxOf(0, liste.length() - 7) until liste.length()) garde.put(liste.get(i))
-        garde.put(JSONObject().put("id", h.take(12)).put("h", h).put("nom", nom).put("date", System.currentTimeMillis()))
+        garde.put(JSONObject().put("id", h.take(12)).put("h", h).put("nom", nom).put("date", System.currentTimeMillis()).put("cle", cle))
+        cle = null
         prefs.edit().putString("appareils", garde.toString()).apply()
         prevenirReglages()
         return jeton
@@ -158,6 +164,15 @@ object Telecommande {
         val h = empreinte(jeton)
         val l = appareils()
         for (i in 0 until l.length()) if (l.getJSONObject(i).optString("h") == h) return l.getJSONObject(i).optString("id")
+        return null
+    }
+
+    /** Clé de la caméra d'un téléphone (null s'il a été associé avant qu'elle existe). */
+    private fun cleDe(id: String): ByteArray? {
+        val l = appareils()
+        for (i in 0 until l.length()) l.getJSONObject(i).let { a ->
+            if (a.optString("id") == id) return a.optString("cle").takeIf { it.length == 43 }?.let { Base64.decode(it, Base64.URL_SAFE) }
+        }
         return null
     }
 
@@ -177,6 +192,7 @@ object Telecommande {
         val publics = JSONArray()
         for (i in 0 until l.length()) l.getJSONObject(i).let { a ->
             publics.put(JSONObject().put("id", a.optString("id")).put("nom", a.optString("nom")).put("date", a.optLong("date"))
+                .put("camera", a.optString("cle").length == 43)
                 .put("connecte", clients.any { it.appareil == a.optString("id") }))
         }
         return JSONObject()
@@ -281,6 +297,7 @@ object Telecommande {
         @Volatile var ferme = false
         @Volatile var appareil = ""
         @Volatile var pochette: String? = null
+        @Volatile var canal: Surveillance.Canal? = null
 
         fun envoyer(o: JSONObject) = trame(1, o.toString().toByteArray())
 
@@ -325,6 +342,11 @@ object Telecommande {
             }
             if (clients.size >= MAX_CLIENTS) clients.firstOrNull()?.fermer()
             client.appareil = id
+            cleDe(id)?.let { cle ->
+                val nom = appareils().let { l -> (0 until l.length()).map { l.getJSONObject(it) }.firstOrNull { it.optString("id") == id }?.optString("nom") } ?: "Téléphone"
+                // Images : on saute celles que le téléphone n'a pas le temps de recevoir, au lieu de prendre du retard.
+                client.canal = Surveillance.Canal(cle, nom, { client.envoyer(it) }, { o -> (client.file.size < 6).also { if (it) client.trame(2, o) } })
+            }
             clients += client
             prevenirReglages()
             // Le téléphone envoie un signe de vie toutes les 15 s.
@@ -336,6 +358,7 @@ object Telecommande {
             }
         } finally {
             client.fermer()
+            client.canal?.let { Surveillance.perdue(it) }
             if (clients.remove(client)) prevenirReglages()
         }
     }
@@ -387,7 +410,14 @@ object Telecommande {
         }
     }
 
+    private fun envoyerCamera(client: Client) {
+        client.envoyer(JSONObject().put("t", "camera").put("v", CameraPortal.etat()).put("defi", client.canal?.defi ?: JSONObject.NULL))
+    }
+
+    fun etatCamera() = clients.forEach { envoyerCamera(it) }
+
     private fun envoyerTout(client: Client) {
+        envoyerCamera(client)
         client.envoyer(JSONObject().put("t", "bonjour").put("pointeur", AppelMuse.instance != null).put("heure", System.currentTimeMillis()))
         controles()?.let { client.envoyer(JSONObject().put("t", "controles").put("v", it)) }
         client.envoyer(JSONObject().put("t", "web").put("v", web))
@@ -429,6 +459,9 @@ object Telecommande {
         val main = AppelMuse.instance
         when (m.optString("t")) {
             "vie" -> client.envoyer(JSONObject().put("t", "vie"))
+            // Caméra : les ordres sont chiffrés, sauf « tout couper », qui doit toujours marcher.
+            "cam" -> client.canal?.let { Surveillance.ordre(it, v) }
+            "camera-couper" -> CameraPortal.autoriser(false)
             // Pointeur et touches : par le service d'accessibilité, dans toutes les apps.
             "curseur" -> main?.deplacerPointeur(m.optDouble("dx", 0.0).toFloat(), m.optDouble("dy", 0.0).toFloat())
             "toucher" -> main?.toucherPointeur(long = false)
