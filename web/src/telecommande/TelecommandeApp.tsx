@@ -28,7 +28,7 @@ export function TelecommandeApp() {
   return (
     <div className="relative h-full w-full overflow-hidden" style={{ color: "var(--texte)" }}>
       <img src={theme === "aube" ? aube : verre} alt="" className="absolute inset-0 h-full w-full object-cover" />
-      <div className="absolute inset-0 bg-black/30" />
+      <div className={cx("absolute inset-0", theme === "aube" ? "bg-[#1E1C28]/50" : "bg-black/30")} />
       {e.phase === "association" ? (
         <Association />
       ) : (
@@ -56,7 +56,7 @@ export function TelecommandeApp() {
         </div>
       )}
       {e.annonce && (
-        <div key={e.annonce.id} role="status" className="feuille pointer-events-none absolute inset-x-4 z-50 flex justify-center" style={{ top: "calc(var(--haut) + 72px)" }}>
+        <div key={e.annonce.id} role="status" className="feuille pointer-events-none absolute inset-x-4 z-50 flex justify-center" style={{ bottom: "calc(var(--bas) + 96px)" }}>
           <span className={cx("rounded-[24px] px-5 py-3 text-center text-[18px] font-semibold leading-[24px] shadow-xl", e.annonce.ok ? "bg-white text-encre" : "bg-[#7A1F2B] text-white")}>{e.annonce.texte}</span>
         </div>
       )}
@@ -85,7 +85,7 @@ function Association() {
   return (
     <div className="relative mx-auto flex h-full max-w-[460px] flex-col justify-center gap-6 px-6">
       <h1 className="text-[34px] font-semibold leading-[40px]">Associer ce téléphone</h1>
-      <p className="texte-2 text-[20px] leading-[28px]">Sur le Portal, ouvre Réglages, Télécommande, puis touche « Associer ». Vise le QR code, ou tape ici le code affiché.</p>
+      <p className="texte-2 text-[20px] leading-[28px]">Sur le Portal, ouvre Réglages, Télécommande, puis touche « Associer ». Vise le QR code, ou tape ici le code affiché.</p>
       <input
         aria-label="Code à 6 chiffres"
         value={code}
@@ -652,7 +652,7 @@ function InviteEcranAccueil() {
   return (
     <div className="panneau flex flex-none items-center gap-4 py-3 pl-5 pr-2.5">
       <Share size={26} strokeWidth={1.75} className="flex-none" />
-      <span className="grow text-[18px] leading-[24px]">Dans Safari, touche Partager, puis « Sur l'écran d'accueil » pour l'avoir comme une app.</span>
+      <span className="grow text-[18px] leading-[24px]">Dans Safari, touche Partager, puis « Sur l'écran d'accueil » pour l'avoir comme une app.</span>
       <Rond
         label="Masquer ce conseil"
         onClick={() => {
