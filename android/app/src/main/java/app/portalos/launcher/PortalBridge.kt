@@ -108,8 +108,6 @@ class PortalBridge(private val activity: Activity) {
     @JavascriptInterface
     fun launchApp(packageName: String): Boolean {
         MainActivity.ouvertureVolontaire = System.currentTimeMillis()
-        // Le récepteur AirPlay s'ouvre toujours en petite fenêtre flottante, avec une croix pour la fermer.
-        if (packageName == MainActivity.PAQUET_AIRPLAY) return FenetreFlottante.ouvrir(activity, packageName)
         val intent = pm.getLaunchIntentForPackage(packageName) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching { activity.startActivity(intent); true }.getOrElse {
@@ -453,13 +451,40 @@ class PortalBridge(private val activity: Activity) {
 
     private val reseau = Executors.newFixedThreadPool(3)
 
+    fun fermer() = reseau.shutdown()
+
+    /* ---------------- Télécommande (page web sur l'iPhone) ---------------- */
+
+    /** Adresse, appareils associés, nombre de connectés : pour les Réglages. */
+    @JavascriptInterface
+    fun telecommandeInfos(): String = Telecommande.infosJson(activity)
+
+    /** Ouvre (ou ferme) l'association d'un téléphone. Renvoie le code à 6 chiffres, vide si fermée. */
+    @JavascriptInterface
+    fun telecommandeAssocier(ouvert: Boolean): String = Telecommande.associer(ouvert)
+
+    @JavascriptInterface
+    fun telecommandeActiver(active: Boolean) = Telecommande.activer(active)
+
+    /** Oublie un téléphone (son identifiant), ou tous si `id` est vide. */
+    @JavascriptInterface
+    fun telecommandeOublier(id: String) = Telecommande.oublier(id)
+
+    /** L'interface publie son état (écran affiché, thème, playlists…) pour les télécommandes. */
+    @JavascriptInterface
+    fun telecommandeEtat(json: String) = Telecommande.etatWeb(json)
+
+    /** Résultat d'une action demandée par une télécommande. */
+    @JavascriptInterface
+    fun telecommandeReponse(id: String, json: String) = Telecommande.reponseWeb(id, json)
+
     /**
      * Requête HTTP faite côté natif, sans contrainte CORS (agenda iCal, AnkiConnect…).
      * La réponse revient par window.__portal.resolve(id, {status, body}).
      */
     @JavascriptInterface
     fun httpRequest(id: String, method: String, url: String, headers: String, body: String) {
-        reseau.execute {
+        if (!reseau.isShutdown) reseau.execute {
             val resultat = JSONObject()
             try {
                 val u = URL(url)

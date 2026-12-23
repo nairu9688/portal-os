@@ -12,8 +12,16 @@ on("media", (m) => media.set((m as MediaState | null) ?? null));
 setInterval(() => {
   const m = bridge.media();
   const a = media.get();
-  if (JSON.stringify(m) !== JSON.stringify(a)) media.set(m);
+  if (!memeMedia(m, a)) media.set(m);
 }, 5000);
+
+/** Même lecture ? La position est comparée à l'instant présent : à moins d'une seconde près, rien n'a changé. */
+export function memeMedia(a: MediaState | null, b: MediaState | null): boolean {
+  if (!a || !b) return a === b;
+  const { positionMs: _p1, horodatage: _h1, ...resteA } = a;
+  const { positionMs: _p2, horodatage: _h2, ...resteB } = b;
+  return Math.abs(positionActuelle(a) - positionActuelle(b)) < 1000 && JSON.stringify(resteA) === JSON.stringify(resteB);
+}
 
 export function useMedia(): MediaState | null {
   return media.use();

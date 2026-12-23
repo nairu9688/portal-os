@@ -1,0 +1,203 @@
+import { useSyncExternalStore } from "react";
+import type { ActionTelecommande, AppDistante, ControlesDistants, EtatWeb, MediaDistant } from "./protocole";
+
+/** Connexion au Portal : jeton du téléphone, WebSocket, et dernier état reçu. */
+
+export interface Etat {
+  /** association : ce téléphone n'est pas (ou plus) connu du Portal. */
+  phase: "association" | "connexion" | "connecte";
+  pointeur: boolean;
+  /** Heure du Portal moins heure du téléphone, en ms (positions de lecture et minuteurs). */
+  ecart: number;
+  web: EtatWeb | null;
+  media: MediaDistant | null;
+  pochette: string | null;
+  controles: ControlesDistants | null;
+  apps: AppDistante[] | null;
+  icones: Record<string, string>;
+  annonce: { id: number; texte: string; ok: boolean } | null;
+}
+
+const CLE = "portal-jeton";
+let etat: Etat = {
+  phase: "connexion", pointeur: false, ecart: 0, web: null, media: null, pochette: null, controles: null, apps: null, icones: {}, annonce: null,
+};
+const abonnes = new Set<() => void>();
+
+function maj(p: Partial<Etat>) {
+  etat = { ...etat, ...p };
+  abonnes.forEach((f) => f());
+}
+
+export function useEtat(): Etat {
+  return useSyncExternalStore(
+    (f) => {
+      abonnes.add(f);
+      return () => abonnes.delete(f);
+    },
+    () => etat,
+  );
+}
+
+/* ---------- Jeton ---------- */
+
+function adresse(): URLSearchParams {
+  return new URLSearchParams(location.hash.slice(1));
+}
+
+function lireJeton(): string | null {
+  // Le jeton est aussi dans l'adresse : une page ajoutée à l'écran d'accueil de l'iPhone ne partage pas
+  // toujours la mémoire de Safari, mais elle garde son adresse.
+  let garde: string | null = null;
+  try {
+    garde = localStorage.getItem(CLE);
+  } catch {
+    /* navigation privée */
+  }
+  return adresse().get("jeton") ?? garde;
+}
+
+function garderJeton(j: string | null) {
+  try {
+    if (j) localStorage.setItem(CLE, j);
+    else localStorage.removeItem(CLE);
+  } catch {
+    /* navigation privée */
+  }
+  history.replaceState(null, "", j ? `#jeton=${j}` : location.pathname);
+}
+
+/** Échange le code affiché sur le Portal contre un jeton. Renvoie un message d'erreur, ou null si tout va bien. */
+export async function associer(code: string): Promise<string | null> {
+  let rep: Response;
+  try {
+    rep = await fetch("/api/associer", { method: "POST", body: JSON.stringify({ code }) });
+  } catch {
+    return "Le Portal ne répond pas. Vérifie que l'iPhone est sur le même Wi-Fi.";
+  }
+  const r = (await rep.json().catch(() => ({}))) as { jeton?: string; erreur?: string };
+  if (!r.jeton) return r.erreur ?? "Association impossible.";
+  garderJeton(r.jeton);
+  connecter();
+  return null;
+}
+
+/* ---------- WebSocket ---------- */
+
+let ws: WebSocket | null = null;
+let essais = 0;
+let relance = 0;
+let vie = 0;
+let derniereReponse = 0;
+
+function connecter() {
+  clearTimeout(relance);
+  const jeton = lireJeton();
+  if (!jeton) return maj({ phase: "association" });
+  if (ws) {
+    ws.onclose = null;
+    ws.close();
+  }
+  maj({ phase: "connexion" });
+  const s = new WebSocket(`ws://${location.host}/ws`);
+  ws = s;
+  s.onopen = () => s.send(JSON.stringify({ t: "jeton", v: jeton }));
+  s.onmessage = (e) => ws === s && recevoir(JSON.parse(String(e.data)));
+  s.onclose = () => {
+    if (ws !== s) return;
+    ws = null;
+    clearInterval(vie);
+    if (etat.phase === "association") return;
+    maj({ phase: "connexion" });
+    relance = window.setTimeout(connecter, Math.min(5000, 500 * 2 ** essais++));
+  };
+}
+
+function recevoir(m: { t: string; v?: unknown; id?: string; pkg?: string; pointeur?: boolean; heure?: number }) {
+  derniereReponse = Date.now();
+  switch (m.t) {
+    case "refuse":
+      garderJeton(null);
+      return maj({ phase: "association" });
+    case "bonjour":
+      essais = 0;
+      clearInterval(vie);
+      vie = window.setInterval(() => {
+        // iOS endort la page sans fermer la connexion : sans réponse, on la refait.
+        if (Date.now() - derniereReponse > 35_000) return connecter();
+        envoyer({ t: "vie" });
+      }, 15_000);
+      maj({ phase: "connecte", pointeur: !!m.pointeur, ecart: (m.heure ?? Date.now()) - Date.now() });
+      if (!etat.apps) envoyer({ t: "apps" });
+      return;
+    case "web": {
+      const web = m.v as EtatWeb;
+      if (web.theme) document.documentElement.dataset.theme = web.theme;
+      return maj({ web: web.ecran ? web : null });
+    }
+    case "media":
+      return maj({ media: m.v as MediaDistant | null });
+    case "pochette":
+      return maj({ pochette: m.v as string | null });
+    case "controles":
+      return maj({ controles: m.v as ControlesDistants });
+    case "apps":
+      return maj({ apps: m.v as AppDistante[] });
+    case "icone":
+      return maj({ icones: { ...etat.icones, [m.pkg!]: m.v as string } });
+    case "reponse": {
+      const r = m.v as { ok: boolean; message?: string };
+      if (m.id && attendues.delete(m.id) && (r.message || !r.ok)) annoncer(r.message ?? "Échec", r.ok);
+      return;
+    }
+  }
+}
+
+export function envoyer(m: Record<string, unknown>): boolean {
+  if (ws?.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify(m));
+  return true;
+}
+
+const attendues = new Set<string>();
+let compteur = 0;
+export function nouvelId(): string {
+  const id = "t" + ++compteur + "-" + Math.random().toString(36).slice(2, 7);
+  attendues.add(id);
+  return id;
+}
+
+/** Demande une action à l'interface du Portal (elle passe au premier plan, sauf `devant: false`). */
+export function agir(action: ActionTelecommande, v = "", devant = true) {
+  if (!envoyer({ t: "web", id: nouvelId(), action, v, devant })) annoncer("Le Portal n'est pas joignable", false);
+}
+
+let finAnnonce = 0;
+export function annoncer(texte: string, ok = true) {
+  clearTimeout(finAnnonce);
+  maj({ annonce: { id: Date.now(), texte, ok } });
+  finAnnonce = window.setTimeout(() => maj({ annonce: null }), 3000);
+}
+
+/** Le volume ou la luminosité bougent tout de suite à l'écran, sans attendre le retour du Portal. */
+export function regler(cle: "volume" | "luminosite", v: number) {
+  if (etat.controles) maj({ controles: { ...etat.controles, [cle]: v } });
+  envoyer({ t: cle, v });
+}
+
+export function demarrer() {
+  const code = adresse().get("code");
+  if (code) {
+    history.replaceState(null, "", location.pathname);
+    void associer(code).then((erreur) => {
+      if (!erreur) return;
+      annoncer(erreur, false);
+      connecter();
+    });
+  } else connecter();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || etat.phase === "association") return;
+    essais = 0;
+    if (ws?.readyState !== WebSocket.OPEN || Date.now() - derniereReponse > 20_000) connecter();
+  });
+}

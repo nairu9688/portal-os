@@ -1,0 +1,38 @@
+/* Télécommande : mêmes matières que le launcher (styles.css), à la taille d'un téléphone. */
+:root {
+  --haut: env(safe-area-inset-top, 0px);
+  --bas: env(safe-area-inset-bottom, 0px);
+}
+#root .panneau {
+  --rayon: 28px;
+  --flou: 24px;
+}
+.pave {
+  touch-action: none;
+}
+.glissiere {
+  touch-action: none;
+}
+.zone-defile {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.zone-defile::-webkit-scrollbar {
+  display: none;
+}
+.feuille {
+  animation: feuille 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes feuille {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feuille {
+    animation: none;
+  }
+}

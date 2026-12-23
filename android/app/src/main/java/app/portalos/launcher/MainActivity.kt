@@ -69,6 +69,22 @@ class MainActivity : Activity() {
                 override fun onPageFinished(view: WebView, url: String) {
                     EvenementsWeb.pageChargee()
                 }
+
+                /** L'interface reste sur ses propres pages : un site extérieur chargé ici aurait accès au pont natif. */
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    if (!request.isForMainFrame || request.url.host == "appassets.androidplatform.net") return false
+                    bridge.openUrl(request.url.toString(), "")
+                    return true
+                }
+
+                /** Mémoire saturée : Android tue le moteur d'affichage. On le relance au lieu de planter. */
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    Log.w(TAG, "Moteur web arrêté (plantage : ${detail.didCrash()}) : redémarrage de l'interface")
+                    EvenementsWeb.detacher(view)
+                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                    recreate()
+                    return true
+                }
             }
             // <input type="file"> : choix d'une photo de fond dans le sélecteur d'Android.
             webChromeClient = object : WebChromeClient() {
@@ -115,6 +131,7 @@ class MainActivity : Activity() {
         else registerReceiver(Controles.recepteur, Controles.filtre())
 
         LectureEnCours.demarrer(this)
+        Telecommande.attacher(this, bridge)
         traiter(intent)
 
         // Le script de recette lit ce journal : adb logcat -d -s PortalOS
@@ -140,7 +157,9 @@ class MainActivity : Activity() {
         if (intent.hasExtra("nuit")) EvenementsWeb.emettre("nuit", intent.getBooleanExtra("nuit", false).toString())
         // Version de débogage seulement : exécuter du JavaScript depuis le Mac (adb shell am start … --es js "…"),
         // pour tester sans toucher l'écran. Le résultat est écrit dans le journal (étiquette PortalOS-JS).
-        if (isDebuggable() && intent.hasExtra("js")) {
+        // Fermé par défaut, sinon n'importe quelle app installée pourrait s'en servir :
+        // adb shell settings put global portalos_js 1 (seul ADB peut écrire ce réglage).
+        if (isDebuggable() && intent.hasExtra("js") && android.provider.Settings.Global.getInt(contentResolver, "portalos_js", 0) == 1) {
             webView.evaluateJavascript(intent.getStringExtra("js") ?: "") { Log.i("PortalOS-JS", it ?: "null") }
         }
         if (intent.hasCategory(Intent.CATEGORY_HOME) && dejaAuPremierPlan) EvenementsWeb.emettre("accueil", "{}")
@@ -194,15 +213,9 @@ class MainActivity : Activity() {
         if (System.currentTimeMillis() - ouvertureVolontaire < 5000) return // Naïm a ouvert l'app lui-même
         if (appAuPremierPlan() != PAQUET_AIRPLAY) return
         val musique = LectureEnCours.paquetEnLecture() == PAQUET_AIRPLAY
-        Log.i(TAG, "AirPlay s'est ouvert tout seul : retour dans Portal OS" + if (musique) "" else ", AirPlay en fenêtre flottante")
+        if (!musique) return // Recopie d'écran ou vidéo : l'app AirPlay doit rester devant.
+        Log.i(TAG, "AirPlay s'est ouvert tout seul pour de la musique : retour dans Portal OS")
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-        // Pour de la musique on n'a pas besoin de l'app ; sinon (connexion, vidéo) on la garde en petite fenêtre.
-        if (!musique && FenetreFlottante.disponible(this)) {
-            android.os.Handler(mainLooper).postDelayed({
-                ouvertureVolontaire = System.currentTimeMillis()
-                FenetreFlottante.ouvrir(this, PAQUET_AIRPLAY)
-            }, 300)
-        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -260,8 +273,10 @@ class MainActivity : Activity() {
         runCatching { unregisterReceiver(surPaquets) }
         runCatching { unregisterReceiver(Controles.recepteur) }
         AssistantVocal.arreter(silencieux = true)
+        Telecommande.detacher(bridge)
+        bridge.fermer()
         EvenementsWeb.detacher(webView)
-        webView.destroy()
+        runCatching { webView.destroy() }
         super.onDestroy()
     }
 

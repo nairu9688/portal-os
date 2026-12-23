@@ -52,6 +52,9 @@ object AssistantVocal {
     private var effets = mutableListOf<android.media.audiofx.AudioEffect>()
     private var hautParleur: AudioTrack? = null
     private var threadMicro: Thread? = null
+    /** Voix à jouer. Un fil à part l'écrit dans le haut-parleur : la connexion reste libre de recevoir « interrompu ». */
+    private val fileVoix = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+    private val FIN_DE_TOUR = ByteArray(0)
     private var modeAvant = AudioManager.MODE_NORMAL
     private var attenteActivite: Activity? = null
 
@@ -188,24 +191,16 @@ object AssistantVocal {
                         emettre("etat", JSONObject().put("phase", "parle"))
                     }
                     val pcm = Base64.decode(donnees, Base64.DEFAULT)
-                    hautParleur?.write(pcm, 0, pcm.size)
+                    if (pcm.isNotEmpty()) fileVoix.offer(pcm)
                 }
             }
             if (sc.optBoolean("interrupted")) {
+                fileVoix.clear()
                 hautParleur?.apply { pause(); flush(); play() }
                 parle = false
                 emettre("interrompu")
             }
-            if (sc.optBoolean("turnComplete")) {
-                // La voix finit de sortir du tampon avant qu'on rende la parole.
-                val reste = ((hautParleur?.let { it.bufferSizeInFrames } ?: 0) * 1000L / 24000L).coerceAtMost(1500)
-                Thread {
-                    Thread.sleep(reste)
-                    parle = false
-                    emettre("tour")
-                    emettre("etat", JSONObject().put("phase", "ecoute"))
-                }.start()
-            }
+            if (sc.optBoolean("turnComplete")) fileVoix.offer(FIN_DE_TOUR)
         }
         m.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { appels ->
             emettre("outils", JSONObject().put("appels", appels))
@@ -274,6 +269,26 @@ object AssistantVocal {
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
             .apply { play() }
+
+        fileVoix.clear()
+        val piste = hautParleur
+        Thread {
+            while (enCours && piste != null && hautParleur === piste) {
+                val pcm = fileVoix.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                if (pcm !== FIN_DE_TOUR) {
+                    runCatching { piste.write(pcm, 0, pcm.size) }
+                    continue
+                }
+                // La voix finit de sortir du tampon avant qu'on rende la parole.
+                Thread.sleep((piste.bufferSizeInFrames * 1000L / 24000L).coerceAtMost(1500))
+                if (!enCours || hautParleur !== piste) break
+                emettre("tour")
+                if (fileVoix.isEmpty()) {
+                    parle = false
+                    emettre("etat", JSONObject().put("phase", "ecoute"))
+                }
+            }
+        }.apply { name = "assistant-voix"; start() }
 
         val semiDuplex = config?.optBoolean("semiDuplex", false) ?: false
         rec.startRecording()

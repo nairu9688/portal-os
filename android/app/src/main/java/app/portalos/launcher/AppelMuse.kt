@@ -9,11 +9,13 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
- * Service d'accessibilité limité à Muse (com.facebook.aura) :
- *  - quand Portal OS vient d'ouvrir l'overlay de Muse, il touche « Démarrer un appel vocal » (réponses lues, sous-titres) ;
- *  - pendant cet appel, si les sous-titres ne bougent plus pendant 7 s (10 s au premier tour), il touche « Terminer l'appel »,
- *    comme Gemini qui se ferme tout seul quand on ne lui parle plus.
- * Il ne touche à rien d'autre, et seulement pour un appel lancé depuis Portal OS.
+ * Service d'accessibilité de Portal OS. Il sert à deux choses :
+ *
+ *  1. Muse (com.facebook.aura) : quand Portal OS vient d'ouvrir son overlay, il touche « Démarrer un appel vocal »
+ *     (réponses lues, sous-titres) ; pendant cet appel, si les sous-titres ne bougent plus pendant 7 s (10 s au premier
+ *     tour), il touche « Terminer l'appel », comme Gemini qui se ferme tout seul quand on ne lui parle plus.
+ *  2. La télécommande : pointeur à l'écran, toucher, défilement, retour et saisie de texte, dans toutes les apps,
+ *     uniquement sur ordre d'un téléphone associé (voir Telecommande.kt).
  *
  * Activation (une fois, par adb), en gardant les services déjà actifs :
  *   settings put secure enabled_accessibility_services <existants>:app.portalos.launcher/.AppelMuse
@@ -70,6 +72,7 @@ class AppelMuse : AccessibilityService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        principal.post { cacherPointeur() }
         super.onDestroy()
     }
 
@@ -151,6 +154,127 @@ class AppelMuse : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    /* ---------------- Télécommande : pointeur, gestes, texte ---------------- */
+
+    private var pointeur: android.view.View? = null
+    private var px = -1f
+    private var py = -1f
+    private var gesteEnCours = false
+    private var resteX = 0f
+    private var resteY = 0f
+    private val masquer = Runnable { cacherPointeur() }
+    private val fenetres by lazy { getSystemService(WINDOW_SERVICE) as android.view.WindowManager }
+
+    private fun ecran(): android.graphics.Point = android.graphics.Point().also {
+        @Suppress("DEPRECATION") fenetres.defaultDisplay.getRealSize(it)
+    }
+
+    private fun taillePointeur() = (44 * resources.displayMetrics.density).toInt()
+
+    private fun position() = android.view.WindowManager.LayoutParams(
+        taillePointeur(), taillePointeur(),
+        android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        android.graphics.PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        x = (px - taillePointeur() / 2f).toInt()
+        y = (py - taillePointeur() / 2f).toInt()
+    }
+
+    fun deplacerPointeur(dx: Float, dy: Float) {
+        principal.post {
+            if (!dx.isFinite() || !dy.isFinite()) return@post
+            val e = ecran()
+            if (px < 0) { px = e.x / 2f; py = e.y / 2f }
+            px = (px + dx).coerceIn(0f, e.x - 1f)
+            py = (py + dy).coerceIn(0f, e.y - 1f)
+            montrerPointeur()
+        }
+    }
+
+    private fun montrerPointeur() {
+        val vue = pointeur
+        if (vue == null) {
+            val v = android.view.View(this).apply { setBackgroundResource(R.drawable.pointeur) }
+            runCatching { fenetres.addView(v, position()); pointeur = v }.onFailure { Log.w(MainActivity.TAG, "Pointeur impossible", it) }
+        } else runCatching { fenetres.updateViewLayout(vue, position()) }
+        principal.removeCallbacks(masquer)
+        principal.postDelayed(masquer, 6_000)
+    }
+
+    private fun cacherPointeur() {
+        pointeur?.let { runCatching { fenetres.removeView(it) } }
+        pointeur = null
+    }
+
+    fun toucherPointeur(long: Boolean) {
+        principal.post {
+            val e = ecran()
+            if (px < 0) { px = e.x / 2f; py = e.y / 2f }
+            px = px.coerceIn(0f, e.x - 1f)
+            py = py.coerceIn(0f, e.y - 1f)
+            montrerPointeur()
+            pointeur?.animate()?.scaleX(0.7f)?.scaleY(0.7f)?.setDuration(80)?.withEndAction {
+                pointeur?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(120)
+            }
+            val chemin = android.graphics.Path().apply { moveTo(px, py) }
+            geste(chemin, if (long) 700L else 60L)
+        }
+    }
+
+    /** Défilement au niveau du pointeur ; les petits déplacements s'additionnent tant qu'un geste est en cours. */
+    fun defiler(dx: Float, dy: Float) {
+        principal.post {
+            if (!dx.isFinite() || !dy.isFinite()) return@post
+            resteX += dx
+            resteY += dy
+            if (!gesteEnCours) glisser()
+        }
+    }
+
+    private fun glisser() {
+        val e = ecran()
+        val vertical = Math.abs(resteY) >= Math.abs(resteX)
+        val d = (if (vertical) resteY else resteX).coerceIn(-500f, 500f)
+        resteX = 0f
+        resteY = 0f
+        if (Math.abs(d) < 24f) return
+        val cx = if (px < 0) e.x / 2f else px
+        val cy = if (px < 0) e.y / 2f else py
+        // On part du pointeur, en gardant tout le geste à l'intérieur de l'écran (loin des bords, réservés au système).
+        fun depart(centre: Float, taille: Int) = if (d > 0) centre.coerceIn(60f, maxOf(60f, taille - 60f - d)) else centre.coerceIn(minOf(taille - 60f, 60f - d), taille - 60f)
+        val chemin = android.graphics.Path()
+        if (vertical) { val y = depart(cy, e.y); chemin.moveTo(cx.coerceIn(20f, e.x - 20f), y); chemin.lineTo(cx.coerceIn(20f, e.x - 20f), y + d) }
+        else { val x = depart(cx, e.x); chemin.moveTo(x, cy.coerceIn(20f, e.y - 20f)); chemin.lineTo(x + d, cy.coerceIn(20f, e.y - 20f)) }
+        geste(chemin, 160L)
+    }
+
+    private fun geste(chemin: android.graphics.Path, duree: Long) {
+        val g = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(chemin, 0, duree)).build()
+        gesteEnCours = dispatchGesture(g, object : GestureResultCallback() {
+            override fun onCompleted(d: android.accessibilityservice.GestureDescription?) = fin()
+            override fun onCancelled(d: android.accessibilityservice.GestureDescription?) = fin()
+            private fun fin() {
+                gesteEnCours = false
+                if (Math.abs(resteX) + Math.abs(resteY) >= 24f) glisser()
+            }
+        }, principal)
+    }
+
+    fun retour() {
+        principal.post { performGlobalAction(GLOBAL_ACTION_BACK) }
+    }
+
+    /** Remplace le contenu du champ de texte actif sur le Portal. Faux s'il n'y en a pas. */
+    fun ecrire(texte: String): Boolean {
+        val champ = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable } ?: return false
+        val args = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, texte) }
+        return champ.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
 
     companion object {
         const val PAQUET = "com.facebook.aura"

@@ -90,7 +90,7 @@ val construireWeb by tasks.registering(Exec::class) {
     val npm = if (System.getProperty("os.name").lowercase().contains("windows")) "npm.cmd" else "npm"
     commandLine(npm, "run", "build")
     inputs.dir(dossierWeb.resolve("src"))
-    inputs.files(dossierWeb.resolve("package.json"), dossierWeb.resolve("index.html"), dossierWeb.resolve("tailwind.config.js"))
+    inputs.files(dossierWeb.resolve("package.json"), dossierWeb.resolve("index.html"), dossierWeb.resolve("telecommande.html"), dossierWeb.resolve("vite.config.ts"), dossierWeb.resolve("tailwind.config.js"))
     outputs.dir(file("src/main/assets/web"))
     doFirst {
         if (!dossierWeb.resolve("node_modules").exists()) {

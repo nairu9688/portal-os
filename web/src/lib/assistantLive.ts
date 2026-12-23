@@ -253,7 +253,7 @@ async function agenda(jours: number) {
   };
 }
 
-async function executer(nom: string, args: Record<string, unknown>): Promise<unknown> {
+export async function executer(nom: string, args: Record<string, unknown>): Promise<unknown> {
   const r = reglages.get();
   switch (nom) {
     case "ouvrir_ecran": {

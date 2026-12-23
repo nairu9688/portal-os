@@ -38,7 +38,15 @@ object EvenementsWeb {
 
     fun emettre(nom: String, charge: String) {
         val script = "window.__portal && window.__portal.emit(${JSONObject.quote(nom)}, ${JSONObject.quote(charge)})"
-        principal.post { if (pret) executer(script) else enAttente += script }
+        principal.post {
+            if (pret) executer(script)
+            else {
+                // Page pas encore prête : on garde les derniers évènements, sans gonfler la mémoire.
+                if (enAttente.size >= 100) enAttente.removeAt(0)
+                enAttente += script
+            }
+        }
+        Telecommande.surEvenement(nom, charge)
     }
 
     fun resoudre(id: String, charge: String) {

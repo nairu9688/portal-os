@@ -30,10 +30,13 @@ object Planificateur {
         val liste = runCatching { JSONArray(json) }.getOrNull() ?: return null
         var meilleure: Pair<String, Long>? = null
         for (i in 0 until liste.length()) {
-            val r = liste.getJSONObject(i)
+            val r = liste.optJSONObject(i) ?: continue
             if (!r.optBoolean("active")) continue
-            val (h, m) = r.getString("heure").split(":").map { it.toInt() }
-            val jours = r.getJSONArray("jours").let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }
+            // Une routine mal enregistrée est ignorée : elle ne doit pas empêcher les autres (ni faire planter le démarrage).
+            val heure = r.optString("heure").split(":").mapNotNull { it.toIntOrNull() }
+            val jours = r.optJSONArray("jours")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() } ?: continue
+            if (heure.size != 2) continue
+            val (h, m) = heure
             for (decalage in 0..7) {
                 val c = (depuis.clone() as Calendar).apply {
                     add(Calendar.DAY_OF_YEAR, decalage)

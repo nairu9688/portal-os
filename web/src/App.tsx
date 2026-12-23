@@ -27,6 +27,7 @@ import { Prepa } from "./screens/Prepa";
 import { Routines } from "./screens/Routines";
 import { Reglages } from "./screens/Reglages";
 import { Portrait } from "./screens/Portrait";
+import { brancherTelecommande } from "./lib/telecommande";
 
 const ECRANS: Record<Ecran, () => ReactNode> = {
   accueil: () => <Accueil />,
@@ -104,10 +105,13 @@ export function App() {
     });
     // Mode nuit demandé par le natif (recette : --ez nuit true).
     const off3 = on("nuit", (v) => activerNuit(v === true || v === "true"));
+    // Ordres de la télécommande (iPhone), et état publié pour elle.
+    const off4 = brancherTelecommande();
     return () => {
       off1();
       off2();
       off3();
+      off4();
       document.removeEventListener("visibilitychange", surRetour);
     };
   }, []);
@@ -199,6 +203,8 @@ function useVeilleAutomatique() {
     };
     addEventListener("pointerdown", toucher, true);
     addEventListener("keydown", toucher, true);
+    // La télécommande compte comme une présence : la veille ne se lance pas pendant qu'on s'en sert.
+    const off = on("telecommande", toucher);
     const t = setInterval(() => {
       const v = veilleReglages.get();
       const n = navigation.get();
@@ -209,6 +215,7 @@ function useVeilleAutomatique() {
     return () => {
       removeEventListener("pointerdown", toucher, true);
       removeEventListener("keydown", toucher, true);
+      off();
       clearInterval(t);
     };
   }, []);

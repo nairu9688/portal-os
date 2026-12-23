@@ -39,6 +39,9 @@ object ReveilVocal {
     @Volatile private var capture = false
     private val suite = java.io.ByteArrayOutputStream()
     private val finEcoute = java.util.concurrent.Semaphore(0)
+    /** Une seule reprise en attente à la fois : sinon l'écoute reprendrait le micro pendant que Muse s'en sert. */
+    private val repriseEnAttente = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val principal = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun emettre(e: String, extra: JSONObject = JSONObject()) {
         etat = e
@@ -50,9 +53,13 @@ object ReveilVocal {
     /** Active le mot de réveil (`motsJson` : ["gemini"]). Télécharge le modèle la première fois. */
     fun activer(ctx: Context, motsJson: String) {
         appCtx = ctx.applicationContext
+        val avant = mots
         mots = runCatching { JSONArray(motsJson).let { a -> (0 until a.length()).map { a.getString(it).lowercase() } } }.getOrNull()?.filter { it.isNotBlank() }
             ?.ifEmpty { null } ?: listOf("gemini", "muse")
+        // Déjà à l'écoute (page rechargée) : rien à refaire, sauf si les mots ont changé.
+        if (actif && ecoute && avant == mots) return emettre("ecoute")
         actif = true
+        ecoute = false
         tache.execute {
             try {
                 if (modele == null) modele = Model(preparerModele(appCtx!!).absolutePath)
@@ -84,9 +91,16 @@ object ReveilVocal {
 
     /** Reprise après la conversation. */
     fun reprendre() {
-        if (!actif || modele == null) return
-        tache.execute { demarrerEcoute() }
+        if (!actif || modele == null || ecoute) return
+        if (!repriseEnAttente.compareAndSet(false, true)) return
+        tache.execute {
+            repriseEnAttente.set(false)
+            demarrerEcoute()
+        }
     }
+
+    /** Micro pris ou perdu : on réessaie un peu plus tard au lieu de rester sourd. */
+    private fun reessayer(delaiMs: Long) = principal.postDelayed({ reprendre() }, delaiMs)
 
     private fun preparerModele(ctx: Context): File {
         val dossier = File(ctx.filesDir, MODELE_DOSSIER)
@@ -165,6 +179,7 @@ object ReveilVocal {
             emettre("erreur", JSONObject().put("message", "Micro occupé"))
             micro.release()
             rec.close()
+            reessayer(15_000)
             return
         }
         ecoute = true
@@ -178,11 +193,24 @@ object ReveilVocal {
         // de la phrase après le mot de réveil grâce à l'horodatage des mots.
         val historique = java.io.ByteArrayOutputStream()
         var debutHistorique = 0L // en octets, depuis le démarrage du reconnaisseur
+        var finCapture = 0L
+        var relance = 0L
         try {
             while (ecoute && actif) {
                 val n = micro.read(tampon, 0, tampon.size)
-                if (n <= 0) continue
+                if (n < 0) {
+                    // Service audio redémarré : ce micro est mort, on en ouvre un autre.
+                    Log.w(TAG, "Micro perdu ($n), nouvelle tentative")
+                    relance = 3_000
+                    break
+                }
+                if (n == 0) continue
                 if (capture) {
+                    // L'assistant n'est jamais venu prendre le micro (pas de réseau, pas de clé) : on se remet à écouter.
+                    if (android.os.SystemClock.elapsedRealtime() > finCapture) {
+                        relance = 200
+                        break
+                    }
                     // La suite de la phrase est gardée pour l'assistant (10 s au plus), jusqu'à ce qu'il prenne le micro.
                     synchronized(suite) { if (suite.size() < 16000 * 2 * 10) suite.write(tampon, 0, n) }
                     continue
@@ -207,7 +235,14 @@ object ReveilVocal {
                 }
                 emettre("detecte", JSONObject().put("qui", reveil.first))
                 // Gemini prend la suite de la phrase ; pour Muse, on libère le micro (l'app Muse le prend).
-                if (reveil.first == "gemini") capture = true else break
+                if (reveil.first != "muse") {
+                    finCapture = android.os.SystemClock.elapsedRealtime() + 20_000
+                    capture = true
+                } else {
+                    // Si Muse ne s'est pas affichée, Portal OS est toujours devant : on reprend l'écoute.
+                    principal.postDelayed({ if (AssistantFlottant.portalOsVisible) reprendre() }, 6_000)
+                    break
+                }
             }
         } finally {
             ecoute = false
@@ -216,6 +251,7 @@ object ReveilVocal {
             micro.release()
             rec.close()
             finEcoute.release()
+            if (relance > 0) reessayer(relance)
         }
     }
 }

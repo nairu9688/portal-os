@@ -14,6 +14,8 @@ export default defineConfig({
   build: {
     outDir: apercu ? "../.apercu-veille" : "../android/app/src/main/assets/web",
     emptyOutDir: true,
+    // Deux pages : l'interface du Portal, et la télécommande servie à l'iPhone (voir Telecommande.kt).
+    rollupOptions: { input: apercu ? { index: "index.html" } : { index: "index.html", telecommande: "telecommande.html" } },
     // WebView du Portal possiblement ancienne : on reste prudent.
     target: ["chrome74", "es2019"],
     cssTarget: "chrome74",

@@ -103,6 +103,23 @@ interface NativeRaw {
   setBluetooth(actif: boolean): boolean;
   openWifiPanel(): boolean;
   openBluetoothSettings(): boolean;
+  telecommandeInfos?(): string;
+  telecommandeAssocier?(ouvert: boolean): string;
+  telecommandeActiver?(active: boolean): void;
+  telecommandeOublier?(id: string): void;
+  telecommandeEtat?(json: string): void;
+  telecommandeReponse?(id: string, json: string): void;
+}
+
+/** Télécommande : serveur du Portal et téléphones associés. */
+export interface InfosTelecommande {
+  active: boolean;
+  adresse: string | null;
+  erreur: string | null;
+  /** Le service d'accessibilité est actif : pointeur, défilement et texte possibles. */
+  pointeur: boolean;
+  codeValide: boolean;
+  appareils: { id: string; nom: string; date: number; connecte: boolean }[];
 }
 
 export interface Controles {
@@ -310,6 +327,10 @@ const simulation: NativeRaw = {
   },
   openWifiPanel: () => true,
   openBluetoothSettings: () => true,
+  telecommandeInfos: () => JSON.stringify({ active: true, adresse: "http://192.168.1.42:8723", erreur: null, pointeur: true, codeValide: true, appareils: [{ id: "a1", nom: "iPhone", date: Date.now() - 86400000, connecte: true }] } satisfies InfosTelecommande),
+  telecommandeAssocier: (o) => (o ? "482913" : ""),
+  telecommandeActiver: () => {},
+  telecommandeOublier: () => {},
   setBrightness: (v) => console.info("[simulation] luminosité", v),
   setOrientation: (m) => console.info("[simulation] orientation", m),
   scheduleRoutines: (json) => console.info("[simulation] routines", JSON.parse(json)),
@@ -417,6 +438,12 @@ export const bridge = {
   setLuminositeSysteme: (v: number) => n.setSystemBrightness?.(v),
   setBluetooth: (actif: boolean) => n.setBluetooth?.(actif) ?? false,
   ouvrirWifi: () => n.openWifiPanel?.(),
+  telecommandeInfos: (): InfosTelecommande | null => (n.telecommandeInfos ? parse<InfosTelecommande | null>(n.telecommandeInfos(), null) : null),
+  telecommandeAssocier: (ouvert: boolean): string => n.telecommandeAssocier?.(ouvert) ?? "",
+  telecommandeActiver: (active: boolean) => n.telecommandeActiver?.(active),
+  telecommandeOublier: (id = "") => n.telecommandeOublier?.(id),
+  telecommandeEtat: (etat: unknown) => n.telecommandeEtat?.(JSON.stringify(etat)),
+  telecommandeReponse: (id: string, r: { ok: boolean; message?: string }) => n.telecommandeReponse?.(id, JSON.stringify(r)),
   ouvrirBluetooth: () => n.openBluetoothSettings?.(),
   /** Requête HTTP faite par le natif sur l'appareil : pas de contrainte CORS. */
   http(url: string, init: { method?: string; headers?: Record<string, string>; body?: string; timeoutMs?: number } = {}): Promise<HttpResponse> {

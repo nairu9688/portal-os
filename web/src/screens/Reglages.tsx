@@ -1,6 +1,7 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import qrcode from "qrcode-generator";
 import { ImagePlus, Pipette, Plus, Trash2 } from "lucide-react";
-import { bridge, estSurAppareil } from "../lib/bridge";
+import { bridge, estSurAppareil, on } from "../lib/bridge";
 import { appliquerMotReveil, reveil, type EtatReveil } from "../lib/assistantLive";
 import { parcourir, raccourcisMusique, retenirPlaylist, type ElementBibliotheque, type RaccourciMusique } from "../lib/musique";
 import { activerNuit, aller, disposition, LAYOUT_PAR_DEFAUT, pagesAccueil, reglages, souvenirs, type Reglages as R } from "../lib/etat";
@@ -15,12 +16,13 @@ import type { IA } from "../lib/types";
 import { Bouton, BoutonRond, cx, EnTete, Interrupteur, Panneau, Segments } from "../ui/base";
 import { COULEURS, DEGRADES, IMAGES, importerPhoto, MAX_PHOTOS, photosFond, styleFond, supprimerPhoto } from "../lib/fonds";
 
-type Section = "apparence" | "veille" | "accueil" | "sources" | "assistant" | "memoire" | "ecran" | "appareil";
+type Section = "apparence" | "veille" | "accueil" | "telecommande" | "sources" | "assistant" | "memoire" | "ecran" | "appareil";
 
 const SECTIONS: { id: Section; nom: string }[] = [
   { id: "apparence", nom: "Thème et fond" },
   { id: "veille", nom: "Écran de veille" },
   { id: "accueil", nom: "Accueil et routines" },
+  { id: "telecommande", nom: "Télécommande" },
   { id: "sources", nom: "Comptes et sources" },
   { id: "assistant", nom: "Assistant" },
   { id: "memoire", nom: "Ce dont je me souviens" },
@@ -871,6 +873,119 @@ function Sauvegarde() {
   );
 }
 
+/** Télécommande sur iPhone : association par QR code, téléphones connus. */
+function ReglagesTelecommande() {
+  const [infos, setInfos] = useState(() => bridge.telecommandeInfos());
+  const [code, setCode] = useState("");
+  const [oubli, setOubli] = useState<string | null>(null);
+  useEffect(() => {
+    const relire = () => {
+      const i = bridge.telecommandeInfos();
+      setInfos(i);
+      // Code utilisé, expiré ou épuisé : on le retire de l'écran.
+      if (!i?.codeValide) setCode("");
+    };
+    const off = on("telecommande-infos", relire);
+    // L'adresse change si le Portal change de Wi-Fi.
+    const t = setInterval(relire, 5000);
+    return () => {
+      off();
+      clearInterval(t);
+      // Hors de cette page, plus personne ne peut s'associer.
+      bridge.telecommandeAssocier(false);
+    };
+  }, []);
+  if (!infos) return <p className="texte-2 py-4 text-[20px]">La télécommande demande la dernière version de Portal OS.</p>;
+  const lien = infos.adresse && code ? `${infos.adresse}/#code=${code}` : "";
+  return (
+    <>
+      <Ligne titre="Télécommande" texte="Pilote Portal OS depuis ton iPhone, dans Safari, sur le même Wi-Fi. Rien à installer.">
+        <Interrupteur
+          label="Télécommande"
+          actif={infos.active}
+          onChange={(v) => {
+            bridge.telecommandeActiver(v);
+            setInfos({ ...infos, active: v });
+          }}
+        />
+      </Ligne>
+      {infos.erreur && <p className="py-3 text-[20px]">{infos.erreur}. Redémarre le Portal, puis réessaie.</p>}
+      {infos.active && !infos.adresse && <p className="py-3 text-[20px]">Le Portal n'est pas connecté au Wi-Fi.</p>}
+      {infos.active && infos.adresse && (
+        <div className="flex items-center gap-8 border-b border-white/10 py-5">
+          {lien ? (
+            <>
+              <CodeQr texte={lien} />
+              <div className="flex min-w-0 flex-col gap-3">
+                <span className="text-[21px] font-semibold leading-[28px]">Vise ce code avec l'appareil photo de l'iPhone</span>
+                <span className="texte-2 text-[18px] leading-[24px]">
+                  Ou ouvre {infos.adresse} et tape le code :
+                </span>
+                <span className="text-[44px] font-semibold leading-[52px] tracking-[0.12em]" data-testid="code-telecommande">
+                  {code.slice(0, 3)} {code.slice(3)}
+                </span>
+                <span className="texte-3 text-[17px]">Valable 5 minutes, pour un seul téléphone.</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex min-w-0 grow flex-col">
+                <span className="text-[21px] font-semibold leading-[28px]">Associer un téléphone</span>
+                <span className="texte-2 text-[18px] leading-[24px]">Affiche un QR code à viser avec l'iPhone</span>
+              </div>
+              <Bouton
+                variante="plein"
+                testId="associer"
+                onClick={() => {
+                  const c = bridge.telecommandeAssocier(true);
+                  setInfos(bridge.telecommandeInfos());
+                  setCode(c);
+                }}
+              >
+                Associer
+              </Bouton>
+            </>
+          )}
+        </div>
+      )}
+      <Ligne
+        titre="Pointeur et texte"
+        texte={infos.pointeur ? "Actifs : l'iPhone peut toucher, faire défiler et écrire dans toutes les apps" : "Inactifs : le service d'accessibilité de Portal OS doit être activé. Le reste de la télécommande fonctionne."}
+      />
+      {infos.appareils.map((a) => (
+        <Ligne key={a.id} titre={a.nom} texte={a.connecte ? "Connecté" : `Associé le ${new Date(a.date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`}>
+          <Bouton
+            onClick={() => {
+              if (oubli !== a.id) return setOubli(a.id);
+              bridge.telecommandeOublier(a.id);
+              setOubli(null);
+            }}
+          >
+            {oubli === a.id ? "Confirmer" : "Oublier"}
+          </Bouton>
+        </Ligne>
+      ))}
+    </>
+  );
+}
+
+function CodeQr({ texte }: { texte: string }) {
+  const chemin = useMemo(() => {
+    const qr = qrcode(0, "M");
+    qr.addData(texte);
+    qr.make();
+    const n = qr.getModuleCount();
+    let d = "";
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x + 2} ${y + 2}h1v1h-1z`;
+    return { d, n: n + 4 };
+  }, [texte]);
+  return (
+    <svg viewBox={`0 0 ${chemin.n} ${chemin.n}`} width="260" height="260" shapeRendering="crispEdges" className="flex-none rounded-[20px] bg-white" role="img" aria-label="QR code de la télécommande">
+      <path d={chemin.d} fill="#1B2230" />
+    </svg>
+  );
+}
+
 /** Aller-retour avec l'interface Portal de Meta. */
 function InterfacePortal() {
   const accueils = bridge.autresAccueils();
@@ -934,7 +1049,7 @@ function Appareil() {
 
 export function Reglages() {
   const [section, setSection] = useState<Section>("apparence");
-  const contenu = { apparence: <Apparence />, veille: <ReglagesVeille />, accueil: <Accueil />, sources: <Sources />, assistant: <Assistant />, memoire: <Memoire />, ecran: <Ecran />, appareil: <Appareil /> }[section];
+  const contenu = { apparence: <Apparence />, veille: <ReglagesVeille />, accueil: <Accueil />, telecommande: <ReglagesTelecommande />, sources: <Sources />, assistant: <Assistant />, memoire: <Memoire />, ecran: <Ecran />, appareil: <Appareil /> }[section];
   return (
     <div className="flex h-full flex-col gap-5">
       <EnTete titre="Réglages" />

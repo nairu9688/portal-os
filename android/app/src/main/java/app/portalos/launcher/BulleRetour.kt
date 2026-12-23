@@ -119,7 +119,11 @@ class BulleRetour : Service() {
         fun montrer(ctx: Context) {
             if (!autorisee(ctx)) return
             val i = Intent(ctx, BulleRetour::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i) else ctx.startService(i)
+            // startService d'abord : avec startForegroundService, revenir très vite dans Portal OS (la bulle est
+            // retirée avant d'être créée) fait planter l'app. Portal OS vient de quitter l'écran, Android l'accepte.
+            runCatching { ctx.startService(i) }.onFailure {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) runCatching { ctx.startForegroundService(i) }
+            }
         }
 
         fun cacher(ctx: Context) {
