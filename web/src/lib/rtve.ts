@@ -94,6 +94,9 @@ export const lecteurTve = memoire<Lecture | null>(null);
 export const ouvrirDirect = (chaine: Direct) => lecteurTve.set({ type: "direct", chaine });
 export const ouvrirEpisode = (programme: string, episode: Episode) => lecteurTve.set({ type: "replay", programme, episode });
 
+/** Dernière édition complète d'un journal précis. */
+export const dernierEpisode = (programme: string): Promise<Episode | null> => chargerEpisodes(programme).then((l) => l[0] ?? null);
+
 /** Le plus récent des journaux choisis (pour la routine « JT espagnol » et la tuile TVE). */
 export async function dernierJournal(): Promise<{ programme: string; episode: Episode } | null> {
   const ids = journauxChoisis.get();

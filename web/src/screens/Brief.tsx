@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, GraduationCap, MapPin, Quote } from "lucide-react";
+import { ChevronLeft, ChevronRight, GraduationCap, Headphones, MapPin, Quote } from "lucide-react";
 import {
   aujourdhuiIso,
   dateEdition,
@@ -13,13 +13,43 @@ import {
   type Sujet,
 } from "../lib/dailyBrief";
 import { heure } from "../lib/temps";
-import { BoutonRond, cx, EnTete, Exemple, Panneau, Segments, Vide } from "../ui/base";
+import { lancerBriefs, NOM_LANGUE, suite } from "../lib/enchainement";
+import { Bouton, BoutonRond, cx, EnTete, Exemple, Panneau, Segments, Vide } from "../ui/base";
 
 const LANGUES: { valeur: LangueBrief; libelle: string }[] = [
   { valeur: "fr", libelle: "Français" },
   { valeur: "en", libelle: "English" },
   { valeur: "es", libelle: "Español" },
 ];
+
+/** Écouter cette langue, ou les trois à la suite. */
+function Ecouter({ langue }: { langue: LangueBrief }) {
+  const [ouvert, setOuvert] = useState(false);
+  if (suite.use()) return null;
+  return (
+    <div className="relative">
+      <Bouton testId="ecouter-brief" icone={<Headphones size={22} strokeWidth={1.75} />} onClick={() => setOuvert(!ouvert)}>
+        Écouter
+      </Bouton>
+      {ouvert && (
+        <div className="apparition absolute right-0 top-[64px] z-20 flex w-[290px] flex-col gap-1 rounded-[26px] border border-white/20 bg-[#1B2230] p-2 shadow-2xl">
+          {([[NOM_LANGUE[langue], [langue]], ["Français, English, Español", ["fr", "en", "es"]], ["English puis Français", ["en", "fr"]]] as [string, LangueBrief[]][]).map(([nom, l]) => (
+            <button
+              key={nom}
+              onClick={() => {
+                setOuvert(false);
+                lancerBriefs(l);
+              }}
+              className="appui min-h-[56px] rounded-[20px] px-4 text-left text-[19px] font-semibold"
+            >
+              {nom}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const MORNING = { fr: "Morning Brief", en: "Morning Brief", es: "Morning Brief" };
 const AUSSI = { fr: "Aussi dans la rubrique", en: "Also in this section", es: "También en la sección" };
@@ -271,6 +301,7 @@ export function Brief() {
         actions={
           <>
             <Exemple visible={!!e?.exemple} />
+            <Ecouter langue={langue} />
             <BoutonRond label="Édition précédente" onClick={() => plusAncienne && changerJour(plusAncienne)} className={cx(!plusAncienne && "opacity-40")}>
               <ChevronLeft size={28} strokeWidth={1.75} />
             </BoutonRond>

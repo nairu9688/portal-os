@@ -1,5 +1,5 @@
 import { bridge, on } from "./bridge";
-import { activerNuit, aller, epreuves, reglages, souvenirs } from "./etat";
+import { activerNuit, aller, epreuves, reglages, routines, souvenirs } from "./etat";
 import { lireIcs } from "./ics";
 import { chargerMeteo, libelleMeteo } from "./meteo";
 import { ajouterDevoir, ajouterPostIt, arreterChrono, demarrerChrono, lirePlanningPlus, MATIERES_PP } from "./planningPlus";
@@ -9,7 +9,9 @@ import { camera, videoGemini } from "./camera";
 import { memoire } from "./store";
 import { sujets } from "./dailyBrief";
 import { CATALOGUE, journauxChoisis, lancerDernierJournal, ouvrirDirect } from "./rtve";
-import type { Ecran } from "./types";
+import { lancerSuite } from "./enchainement";
+import { jourIso } from "./temps";
+import type { ActionRoutine, Ecran } from "./types";
 import { EDITION_EXEMPLE } from "../data/brief";
 
 /**
@@ -179,6 +181,16 @@ const OUTILS = [
     name: "journal_espagnol",
     description: "Lance un journal télévisé espagnol de RTVE en rediffusion (le plus récent des journaux choisis par Naïm), ou le direct de 24 Horas.",
     parameters: { type: "object", properties: { quoi: { type: "string", enum: ["dernier_journal", "direct_24h"] } }, required: ["quoi"] },
+  },
+  {
+    name: "ecouter_brief",
+    description: "Lit à voix haute le Daily Brief audio de Naïm, dans une ou plusieurs langues à la suite, puis éventuellement le dernier journal espagnol. Pour un simple résumé parlé, utilise plutôt daily_brief.",
+    parameters: { type: "object", properties: { langues: { type: "array", items: { type: "string", enum: ["fr", "en", "es"] } }, puis_journal: { type: "boolean" } }, required: ["langues"] },
+  },
+  {
+    name: "reveil",
+    description: "Règle ou annule le réveil soleil de Naïm pour la prochaine fois qu'il est cette heure-là (« réveille-moi à 7 h »).",
+    parameters: { type: "object", properties: { heure: { type: "string", description: "HH:MM" }, annuler: { type: "boolean" } } },
   },
   {
     name: "agenda",
@@ -378,6 +390,40 @@ export async function executer(nom: string, args: Record<string, unknown>): Prom
         else void lancerDernierJournal();
       }, 2500);
       return { ok: true, journaux: CATALOGUE.filter((c) => journauxChoisis.get().includes(c.id)).map((c) => c.nom) };
+    case "ecouter_brief": {
+      const langues = ((args.langues as string[]) ?? ["fr"]).filter((l): l is "fr" | "en" | "es" => ["fr", "en", "es"].includes(l));
+      if (!langues.length) return { erreur: "Langue inconnue" };
+      const etapes: ActionRoutine[] = langues.map((langue) => ({ type: "brief-audio", langue }));
+      if (args.puis_journal) etapes.push({ type: "journal", programme: "dernier" });
+      // On laisse Gemini finir sa phrase, puis il laisse la place.
+      setTimeout(() => {
+        fermerAssistant();
+        lancerSuite(etapes, "Daily Brief");
+      }, 2500);
+      return { ok: true };
+    }
+    case "reveil": {
+      const ID = "reveil-gemini";
+      if (args.annuler) {
+        routines.set((l) => l.map((x) => (x.id === ID ? { ...x, active: false } : x)));
+        signaler("Réveil annulé");
+        return { ok: true };
+      }
+      const h = String(args.heure ?? "").match(/^(\d{1,2})[:h](\d{2})?$/);
+      if (!h || Number(h[1]) > 23 || Number(h[2] ?? 0) > 59) return { erreur: "Heure manquante, au format HH:MM" };
+      const heure = `${h[1].padStart(2, "0")}:${h[2] ?? "00"}`;
+      const quand = new Date();
+      quand.setHours(Number(h[1]), Number(h[2] ?? 0), 0, 0);
+      if (quand.getTime() <= Date.now()) quand.setDate(quand.getDate() + 1);
+      routines.set((l) => {
+        const avant = l.find((x) => x.id === ID);
+        const modele = avant ?? l.find((x) => x.reveil);
+        const r = { id: ID, nom: "Réveil ponctuel", heure, jours: [jourIso(quand)], active: true, uneFois: true, actions: modele?.actions ?? [{ type: "brief-audio" as const, langue: "fr" as const }], reveil: modele?.reveil ?? { aube: 20, volume: 0.6, carillon: true } };
+        return [...l.filter((x) => x.id !== ID), { ...r, avance: r.reveil.aube }];
+      });
+      signaler(`Réveil à ${heure}`);
+      return { ok: true, prevu: quand.toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" }) };
+    }
     case "agenda":
       return agenda(Number(args.jours) || 1);
     case "prepa": {

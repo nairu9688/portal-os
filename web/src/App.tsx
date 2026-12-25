@@ -29,6 +29,9 @@ import { Reglages } from "./screens/Reglages";
 import { Portrait } from "./screens/Portrait";
 import { brancherTelecommande } from "./lib/telecommande";
 import { brancherPresence, ecranNoir } from "./lib/presence";
+import { brancherSuite } from "./lib/enchainement";
+import { brancherReveil, reveilSoleil } from "./lib/reveil";
+import { ReveilSoleil } from "./ui/ReveilSoleil";
 
 const ECRANS: Record<Ecran, () => ReactNode> = {
   accueil: () => <Accueil />,
@@ -82,6 +85,7 @@ export function App() {
   const tve = lecteurTve.use();
   const assistantOuvert = assistant.use().ouvert;
   const noir = ecranNoir.use();
+  const reveil = !!reveilSoleil.use();
   useVeilleAutomatique();
   // Cadre photo en portrait : les photos importées défilent, quel que soit le fond choisi.
   const fondDemande = scene.portrait && r.portrait === "cadre" && photos.length > 0 ? "photos" : r.fond;
@@ -110,12 +114,16 @@ export function App() {
     // Ordres de la télécommande (iPhone), et état publié pour elle.
     const off4 = brancherTelecommande();
     const off5 = brancherPresence();
+    const off6 = brancherSuite();
+    const off7 = brancherReveil();
     return () => {
       off1();
       off2();
       off3();
       off4();
       off5();
+      off6();
+      off7();
       document.removeEventListener("visibilitychange", surRetour);
     };
   }, []);
@@ -189,6 +197,13 @@ export function App() {
           </div>
         </div>
       )}
+      {reveil && (
+        <div className="fixed inset-0 z-[75] bg-black">
+          <div className="absolute left-1/2 top-1/2 overflow-hidden" style={{ width: scene.l, height: scene.h, transform: `translate(-50%, -50%) scale(${scene.echelle})` }}>
+            <ReveilSoleil />
+          </div>
+        </div>
+      )}
       {/* Personne dans la pièce : écran noir (la détection de présence, elle, continue). Un toucher rallume. */}
       {noir && <div className="fixed inset-0 z-[80] bg-black" data-testid="ecran-noir" />}
     </div>
@@ -213,7 +228,7 @@ function useVeilleAutomatique() {
     const t = setInterval(() => {
       const v = veilleReglages.get();
       const n = navigation.get();
-      if (veilleActive.get() || lecteurTve.get() || assistant.get().ouvert || v.delai <= 0 || n.nuit || n.modifier) return;
+      if (veilleActive.get() || reveilSoleil.get() || lecteurTve.get() || assistant.get().ouvert || v.delai <= 0 || n.nuit || n.modifier) return;
       if (document.visibilityState !== "visible") return;
       if (Date.now() - dernier > v.delai * 60_000) lancerVeille();
     }, 10_000);
@@ -226,11 +241,13 @@ function useVeilleAutomatique() {
   }, []);
   useEffect(() => {
     if (!active) return;
-    const appliquer = () => veilleReglages.get().luminositeAuto && bridge.setBrightness(luminositeSelonHeure(new Date()));
+    const appliquer = () => !reveilSoleil.get() && veilleReglages.get().luminositeAuto && bridge.setBrightness(luminositeSelonHeure(new Date()));
     appliquer();
     const t = setInterval(appliquer, 60_000);
     return () => {
       clearInterval(t);
+      // Pas d'éclair de lumière dans une chambre sombre : le lever de soleil garde la main.
+      if (reveilSoleil.get()) return;
       // Retour à la luminosité choisie (−1 : celle d'Android).
       bridge.setBrightness(luxAuto.get() ?? reglages.get().luminosite);
     };

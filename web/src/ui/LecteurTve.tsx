@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, RotateCcw, RotateCw, X } from "lucide-react";
 import { DIRECTS, lecteurTve, nomJournal, ouvrirEpisode, useEpisodes } from "../lib/rtve";
+import { suite, suivant } from "../lib/enchainement";
 import { BoutonRond, cx } from "./base";
 
 type Shaka = typeof import("shaka-player").default;
@@ -93,6 +94,8 @@ export function LecteurTve() {
         ref={video}
         className="absolute inset-0 h-full w-full object-contain"
         playsInline
+        // Dans une suite (routine, réveil), la fin du journal lance l'élément suivant ; sinon le lecteur se ferme.
+        onEnded={() => (suite.get() ? suivant() : lecteurTve.set(null))}
         onPlay={() => setEnPause(false)}
         onPause={() => setEnPause(true)}
         onWaiting={() => setChargement(true)}

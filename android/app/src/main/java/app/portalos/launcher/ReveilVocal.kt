@@ -234,7 +234,8 @@ object ReveilVocal {
         val rec = Recognizer(m, 16000f, grammaire())
         val candidat = Regex("\\b(${PREFIXES.joinToString("|")}) (${mots.joinToString("|") { Regex.escape(it) }})\\b")
         val taille = maxOf(AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), 4096)
-        val micro = AudioRecord(SOURCE, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, taille * 2)
+        // 3 s de réserve : la vérification prend un instant, et la suite de la phrase ne doit pas être perdue.
+        val micro = AudioRecord(SOURCE, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(taille * 2, 16000 * 2 * 3))
         if (micro.state != AudioRecord.STATE_INITIALIZED) {
             emettre("erreur", JSONObject().put("message", "Micro occupé"))
             micro.release()

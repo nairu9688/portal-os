@@ -1,6 +1,7 @@
 import { ECRANS_TELECOMMANDE, type ActionTelecommande, type EtatWeb } from "../telecommande/protocole";
 import { assistant, executer as executerOutil, fermerAssistant, minuteurs, ouvrirAssistant } from "./assistantLive";
 import { bridge, on } from "./bridge";
+import { arreterSuite, audioBrief, basculerAudio, lancerBriefs, nomEtape, suite, suivant } from "./enchainement";
 import { activerNuit, aller, navigation, reglages } from "./etat";
 import { jouerRaccourci, raccourcisMusique } from "./musique";
 import { lancerDernierJournal, lecteurTve, ouvrirDirect } from "./rtve";
@@ -60,6 +61,18 @@ export async function executerTelecommande(action: string, v: string): Promise<R
       if (v === "24h") ouvrirDirect(v);
       else if (v === "dernier") await lancerDernierJournal();
       return { ok: true };
+    case "briefs": {
+      const langues = v.split(",").filter((l): l is "fr" | "en" | "es" => ["fr", "en", "es"].includes(l));
+      if (!langues.length) return { ok: false, message: "Langue inconnue" };
+      lancerBriefs(langues);
+      return { ok: true };
+    }
+    case "lecture":
+      if (v === "basculer") basculerAudio();
+      else if (v === "suivant") suivant();
+      else if (v === "arreter") arreterSuite();
+      else return { ok: false, message: "Commande inconnue" };
+      return { ok: true };
     case "playlist": {
       const p = raccourcisMusique.get().find((x) => x.id === v);
       if (!p) return { ok: false, message: "Playlist introuvable" };
@@ -78,6 +91,8 @@ export async function executerTelecommande(action: string, v: string): Promise<R
 }
 
 function etat(): EtatWeb {
+  const s = suite.get();
+  const a = audioBrief.get();
   const r = reglages.get();
   const n = navigation.get();
   return {
@@ -89,6 +104,7 @@ function etat(): EtatWeb {
     nomAssistant: r.assistant.nom,
     theme: r.theme,
     minuteurs: minuteurs.get().map((m) => ({ nom: m.nom, fin: m.fin })),
+    lecture: s && { nom: nomEtape(s.etapes[s.index]), rang: s.etapes.length > 1 ? `${s.index + 1} sur ${s.etapes.length}` : "", enLecture: !!a?.enLecture, audio: !!a, suite: s.index + 1 < s.etapes.length },
     playlists: raccourcisMusique.get().map((p) => ({ id: p.id, nom: p.titreExact ?? p.nom, image: p.image, couleur: p.couleur })),
   };
 }
@@ -110,7 +126,7 @@ export function brancherTelecommande(): () => void {
     if (!prevu) prevu = window.setTimeout(publier, 150);
   };
   const offs = [
-    ...[reglages, navigation, veilleActive, lecteurTve, assistant, minuteurs, raccourcisMusique].map((s) => s.subscribe(bientot)),
+    ...[reglages, navigation, veilleActive, lecteurTve, assistant, minuteurs, raccourcisMusique, suite, audioBrief].map((s) => s.subscribe(bientot)),
     on("telecommande", (charge) => {
       const { id, action, v } = charge as { id: string; action: string; v: string };
       executerTelecommande(action, v)

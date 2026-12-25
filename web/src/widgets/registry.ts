@@ -7,6 +7,7 @@ import { Espanol, Musique } from "./medias";
 import { Prise, Routines } from "./maison";
 import { PostIts } from "./postits";
 import { Playlists, SessionTravail } from "./raccourcis";
+import { EcouterBrief, Kholles, Minuteurs, MotDuJour, Photo, Reveil, Soleil, Telediario, TravailSemaine, VacancesWidget } from "./plus";
 
 export interface DefinitionWidget {
   kind: WidgetKind;
@@ -42,6 +43,16 @@ export const REGISTRE: Record<WidgetKind, DefinitionWidget> = {
   playlists: { kind: "playlists", nom: "Playlists", categorie: "Médias", tailles: ["petit", "moyen", "grand"], composant: Playlists, couleur: "#FA2D55", sigle: "PL" },
   espanol: { kind: "espanol", nom: "Español · JT et articles", categorie: "Médias", tailles: ["moyen", "grand"], composant: Espanol, ecran: "espanol", couleur: "#C8102E", sigle: "ES" },
   routines: { kind: "routines", nom: "Routines", categorie: "Maison", tailles: ["petit", "moyen", "grand"], composant: Routines, ecran: "routines", couleur: "#6B7280", sigle: "R" },
+  "ecouter-brief": { kind: "ecouter-brief", nom: "Écouter le Daily Brief", categorie: "Infos", tailles: ["petit", "moyen"], composant: EcouterBrief, ecran: "brief", couleur: "#F29A4A", sigle: "EB" },
+  telediario: { kind: "telediario", nom: "Dernier Telediario", categorie: "Médias", tailles: ["petit", "moyen", "grand"], composant: Telediario, ecran: "tve", couleur: "#C8102E", sigle: "TD" },
+  reveil: { kind: "reveil", nom: "Réveil soleil", categorie: "Maison", tailles: ["petit", "moyen"], composant: Reveil, ecran: "routines", couleur: "#F59E0B", sigle: "RS" },
+  minuteurs: { kind: "minuteurs", nom: "Minuteur", categorie: "Maison", tailles: ["petit", "moyen"], composant: Minuteurs, couleur: "#0D9488", sigle: "MN" },
+  photo: { kind: "photo", nom: "Photo de l'album", categorie: "Maison", tailles: ["petit", "moyen", "grand"], composant: Photo, couleur: "#DB2777", sigle: "PH" },
+  kholles: { kind: "kholles", nom: "Prochaines khôlles", categorie: "Prépa", tailles: ["petit", "moyen", "grand"], composant: Kholles, ecran: "prepa", couleur: "#9333EA", sigle: "K" },
+  "travail-semaine": { kind: "travail-semaine", nom: "Travail de la semaine", categorie: "Prépa", tailles: ["petit", "moyen", "grand"], composant: TravailSemaine, ecran: "prepa", couleur: "#0284C7", sigle: "TS" },
+  vacances: { kind: "vacances", nom: "Vacances", categorie: "Prépa", tailles: ["petit", "moyen"], composant: VacancesWidget, couleur: "#10B981", sigle: "V" },
+  "mot-du-jour": { kind: "mot-du-jour", nom: "Palabra del día", categorie: "Prépa", tailles: ["petit", "moyen"], composant: MotDuJour, couleur: "#CA8A04", sigle: "MJ" },
+  soleil: { kind: "soleil", nom: "Lever et coucher du soleil", categorie: "Infos", tailles: ["petit", "moyen"], composant: Soleil, couleur: "#F97316", sigle: "SO" },
   prise: { kind: "prise", nom: "Prise connectée", categorie: "Maison", tailles: ["petit"], composant: Prise, couleur: "#EAB308", sigle: "P" },
 };
 

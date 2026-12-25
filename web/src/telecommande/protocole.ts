@@ -1,6 +1,6 @@
 /** Ce que se disent le téléphone et le Portal (voir Telecommande.kt et lib/telecommande.ts). Sans aucune dépendance. */
 
-export type ActionTelecommande = "ecran" | "theme" | "nuit" | "veille" | "assistant" | "journal" | "playlist" | "post-it" | "devoir" | "minuteur";
+export type ActionTelecommande = "ecran" | "theme" | "nuit" | "veille" | "assistant" | "journal" | "playlist" | "post-it" | "devoir" | "minuteur" | "briefs" | "lecture";
 
 export const ECRANS_TELECOMMANDE = [
   { id: "accueil", nom: "Accueil" },
@@ -26,6 +26,8 @@ export interface EtatWeb {
   nomAssistant: string;
   theme: "verre" | "aube";
   minuteurs: { nom: string; fin: number }[];
+  /** Daily Brief audio ou suite en cours. */
+  lecture?: { nom: string; rang: string; enLecture: boolean; audio: boolean; suite: boolean } | null;
   playlists: { id: string; nom: string; image?: string; couleur: string }[];
 }
 

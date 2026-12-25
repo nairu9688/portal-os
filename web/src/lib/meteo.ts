@@ -13,6 +13,9 @@ export interface Meteo {
   vent: number;
   jours: { date: string; code: number; max: number; min: number }[];
   heures: { heure: number; temperature: number; code: number }[];
+  /** Lever et coucher du soleil aujourd'hui. */
+  lever?: string;
+  coucher?: string;
 }
 
 /** Codes météo WMO utilisés par Open-Meteo → libellé français. */
@@ -48,7 +51,7 @@ export async function chargerMeteo(lat: number, lon: number): Promise<Meteo> {
     `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     "&current=temperature_2m,weather_code,apparent_temperature,relative_humidity_2m,wind_speed_10m" +
     "&hourly=temperature_2m,weather_code&forecast_hours=12" +
-    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
     "&timezone=Europe%2FParis&forecast_days=5";
   const r = await fetch(url);
   if (!r.ok) throw new Error("Météo indisponible");
@@ -58,6 +61,8 @@ export async function chargerMeteo(lat: number, lon: number): Promise<Meteo> {
     code: j.current.weather_code,
     max: Math.round(j.daily.temperature_2m_max[0]),
     min: Math.round(j.daily.temperature_2m_min[0]),
+    lever: j.daily.sunrise?.[0],
+    coucher: j.daily.sunset?.[0],
     pluie: j.daily.precipitation_probability_max?.[0] ?? 0,
     ressenti: Math.round(j.current.apparent_temperature ?? j.current.temperature_2m),
     humidite: Math.round(j.current.relative_humidity_2m ?? 0),

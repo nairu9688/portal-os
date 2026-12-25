@@ -3,6 +3,8 @@ import { assistant } from "./assistantLive";
 import { camera } from "./camera";
 import { activerNuit, aller, luxAuto, navigation, reglages } from "./etat";
 import { lecteurTve } from "./rtve";
+import { suite } from "./enchainement";
+import { reveilSoleil } from "./reveil";
 import { memoire, persisted } from "./store";
 import { quitterVeille, veilleActive } from "./veille";
 
@@ -80,11 +82,12 @@ export const etatPresence = memoire<{ signal: number }>({ signal: 0 });
 function occupe(): boolean {
   // On n'éteint pas : pendant une vidéo (dans le noir, la caméra ne voit rien), une conversation, un usage de la caméra,
   // le mode nuit (l'horloge doit rester lisible depuis le lit), ou si une autre app est affichée.
-  return !!lecteurTve.get() || assistant.get().ouvert || !!camera.get().usage || navigation.get().nuit || document.visibilityState !== "visible";
+  return !!lecteurTve.get() || !!reveilSoleil.get() || assistant.get().ouvert || !!camera.get().usage || navigation.get().nuit || document.visibilityState !== "visible";
 }
 
 /** Luminosité à appliquer en temps normal : celle de la pièce, ou celle choisie. */
 export function appliquerLuminosite() {
+  if (reveilSoleil.get()) return; // le lever de soleil règle l'écran
   if (ecranNoir.get()) return bridge.setBrightness(0.01);
   if (navigation.get().nuit || veilleActive.get()) return; // réglées par leur propre code
   bridge.setBrightness(luxAuto.get() ?? reglages.get().luminosite);
@@ -108,7 +111,8 @@ function signeDeVie(parToucher: boolean) {
   const absence = maintenant - m.dernier;
   m.dernier = maintenant;
   rallumer(parToucher);
-  if (parToucher || !doitOuvrirBrief(new Date(), presenceReglages.get(), dernierBrief.get(), absence)) return;
+  // Un réveil ou une lecture en cours : on ne change pas l'écran.
+  if (parToucher || reveilSoleil.get() || suite.get() || !doitOuvrirBrief(new Date(), presenceReglages.get(), dernierBrief.get(), absence)) return;
   dernierBrief.set(new Date().toDateString());
   if (veilleActive.get()) quitterVeille();
   if (navigation.get().nuit) activerNuit(false);
@@ -152,6 +156,7 @@ export function brancherPresence(): () => void {
       luxAuto.set(cible);
       appliquerLuminosite();
     }),
+    reveilSoleil.subscribe(() => reveilSoleil.get() && rallumer(false)),
     camera.subscribe(() => {
       m.dernier = Date.now();
       if (camera.get().usage) rallumer(false);

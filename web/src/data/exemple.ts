@@ -42,11 +42,11 @@ export const TACHES_EXEMPLE: Tache[] = [
 ];
 
 export const ROUTINES_PAR_DEFAUT: Routine[] = [
-  { id: "r1", nom: "Telediario", heure: "07:30", jours: [1, 2, 3, 4, 5], action: { type: "jt-espagnol" }, active: true },
-  { id: "r2", nom: "Podcast du matin", heure: "08:10", jours: [6, 7], action: { type: "podcast", cible: "com.apple.android.music" }, active: false },
-  { id: "r3", nom: "Daily Brief", heure: "06:45", jours: [1, 2, 3, 4, 5], action: { type: "daily-brief" }, active: true },
-  { id: "r4", nom: "Mode nuit", heure: "22:30", jours: [1, 2, 3, 4, 5, 6, 7], action: { type: "mode-nuit" }, active: true },
-  { id: "r5", nom: "Réveil", heure: "06:30", jours: [1, 2, 3, 4, 5], action: { type: "reveil" }, active: true },
+  { id: "r1", nom: "Telediario", heure: "07:30", jours: [1, 2, 3, 4, 5], actions: [{ type: "journal", programme: "dernier" }], active: true },
+  { id: "r2", nom: "Podcast du matin", heure: "08:10", jours: [6, 7], actions: [{ type: "podcast", cible: "com.apple.android.music" }], active: false },
+  { id: "r3", nom: "Daily Brief", heure: "06:45", jours: [1, 2, 3, 4, 5], actions: [{ type: "daily-brief" }], active: true },
+  { id: "r4", nom: "Mode nuit", heure: "22:30", jours: [1, 2, 3, 4, 5, 6, 7], actions: [{ type: "mode-nuit" }], active: true },
+  { id: "r5", nom: "Réveil", heure: "06:30", jours: [1, 2, 3, 4, 5], actions: [{ type: "reveil" }], active: true },
 ];
 
 export const ANKI_EXEMPLE = { dues: 42, serie: 19, nouvelles: 10 };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { prochaineOccurrence } from "./actions";
 import type { Routine } from "./types";
 
-const r: Routine = { id: "x", nom: "JT", heure: "07:30", jours: [1, 2, 3, 4, 5], action: { type: "jt-espagnol" }, active: true };
+const r: Routine = { id: "x", nom: "JT", heure: "07:30", jours: [1, 2, 3, 4, 5], actions: [{ type: "journal", programme: "dernier" }], active: true };
 
 describe("routines", () => {
   it("trouve la prochaine occurrence en sautant le week-end", () => {

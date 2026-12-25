@@ -61,7 +61,9 @@ export interface PPWidget {
   cb?: PPExamen | null;
   homework: PPDevoir[];
   streak: number;
-  weekWork?: { realMinutes: number; plannedMinutes: number };
+  weekWork?: { realMinutes: number; plannedMinutes: number; byDay?: { short: string; minutes: number; isToday: boolean }[] };
+  /** Matières pas travaillées depuis longtemps (days null : jamais). */
+  neglected?: { name: string; color: string | null; days: number | null }[];
   notes?: PPPostIt[];
   tonight?: PPSessionSoir | null;
   focus?: PPChrono;

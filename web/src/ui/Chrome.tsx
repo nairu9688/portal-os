@@ -9,6 +9,8 @@ import { dateLongue } from "../lib/temps";
 import type { Ecran, Theme } from "../lib/types";
 import { Pochette } from "../widgets/medias";
 import { BoutonRond, cx, Segments } from "./base";
+import { suite } from "../lib/enchainement";
+import { MiniSuite } from "./MiniSuite";
 import { BoutonCentre } from "./CentreControle";
 
 export function BarreHaut() {
@@ -84,6 +86,7 @@ export function BarreBas() {
   // Beaucoup d'onglets ou écran vertical : on resserre.
   const serre = portrait || onglets.length > 5;
   const media = useMedia();
+  const enSuite = !!suite.use();
   return (
     <div className={cx("flex flex-none items-center justify-center", portrait ? "gap-2" : "gap-4")} data-testid="barre-bas">
       <BoutonRond label="Mode nuit" taille={portrait ? 56 : 64} className="capsule" onClick={() => activerNuit(true)}>
@@ -106,7 +109,8 @@ export function BarreBas() {
           </button>
         ))}
       </nav>
-      {media && ecran !== "musique" && (
+      <MiniSuite portrait={portrait} />
+      {media && !enSuite && ecran !== "musique" && (
         <div className={cx("capsule apparition flex items-center gap-4 py-1.5 pl-1.5", portrait ? "pr-1.5" : "pr-2")} data-testid="mini-lecteur">
           <button className="flex items-center gap-4 text-left" onClick={() => aller("musique")}>
             <span className="overflow-hidden rounded-full">

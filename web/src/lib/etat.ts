@@ -131,7 +131,16 @@ export const disposition = persisted<Placement[]>("disposition", LAYOUT_PAR_DEFA
  * modifié page par page : la page 1 vient alors de `disposition` et les suivantes sont rangées automatiquement.
  */
 export const pagesAccueil = persisted<Placement[][] | null>("pages-accueil", null, (s) => (pagesValides(s) ? s : null));
-export const routines = persisted<Routine[]>("routines", ROUTINES_PAR_DEFAUT);
+/** Anciennes routines (une seule action, « jt-espagnol ») converties à la lecture. */
+export function migrerRoutines(l: unknown): Routine[] {
+  if (!Array.isArray(l)) return ROUTINES_PAR_DEFAUT;
+  return l.map((r) => {
+    const { action, ...reste } = r;
+    const actions = (reste.actions ?? (action ? [action] : [])).map((a: { type: string }) => (a.type === "jt-espagnol" ? { type: "journal", programme: "dernier" } : a));
+    return { ...reste, actions, avance: reste.reveil?.aube ?? 0 };
+  });
+}
+export const routines = persisted<Routine[]>("routines", ROUTINES_PAR_DEFAUT, migrerRoutines);
 export const epreuves = persisted<Epreuve[]>("epreuves", EPREUVES_EXEMPLE);
 export const taches = persisted<Tache[]>("taches", TACHES_EXEMPLE);
 export const souvenirs = persisted<Souvenir[]>("souvenirs", [

@@ -63,7 +63,7 @@ export interface Edition {
 
 export type EditionChargee = Edition & { exemple: boolean };
 
-function base(): string {
+export function baseBrief(): string {
   const u = reglages.get().sources.briefUrl.trim();
   return (u || DAILY_BRIEF_DEFAUT).replace(/\/+$/, "").replace(/\/api\/portal\/editions?.*$/, "");
 }
@@ -77,7 +77,7 @@ export function useEdition(langue: LangueBrief, date?: string) {
       const q = new URLSearchParams({ lang: langue });
       if (date) q.set("date", date);
       try {
-        const rep = await bridge.http(`${base()}/api/portal/edition?${q}`);
+        const rep = await bridge.http(`${baseBrief()}/api/portal/edition?${q}`);
         if (rep.status !== 200) throw new Error(String(rep.status));
         return { ...(JSON.parse(rep.body) as Edition), exemple: false };
       } catch {
@@ -96,7 +96,7 @@ export function useArchiveBrief() {
     `archive:${briefUrl}`,
     async () => {
       try {
-        const rep = await bridge.http(`${base()}/api/portal/editions?limit=30`);
+        const rep = await bridge.http(`${baseBrief()}/api/portal/editions?limit=30`);
         if (rep.status !== 200) return [];
         return (JSON.parse(rep.body) as { date: string }[]).map((e) => e.date);
       } catch {

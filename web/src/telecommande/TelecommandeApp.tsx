@@ -446,6 +446,7 @@ function Musique({ e }: { e: Etat }) {
         </div>
       )}
       <Volume e={e} />
+      <BriefsAudio e={e} />
       {!!e.web?.playlists.length && (
         <Section titre="Mes playlists">
           <div className="grid grid-cols-2 gap-3">
@@ -466,6 +467,51 @@ function Musique({ e }: { e: Etat }) {
         </Section>
       )}
     </div>
+  );
+}
+
+/** Daily Brief audio sur le Portal : une langue, ou plusieurs à la suite. */
+function BriefsAudio({ e }: { e: Etat }) {
+  const l = e.web?.lecture;
+  const [choix, setChoix] = useState<string[]>([]);
+  const lire = (v: string) => agir("lecture", v, false);
+  if (l)
+    return (
+      <Section titre="En lecture sur le Portal">
+        <div className="panneau flex items-center gap-2 py-2 pl-5 pr-2">
+          <span className="flex min-w-0 grow flex-col">
+            <span className="truncate text-[19px] font-semibold leading-[24px]">{l.nom}</span>
+            {l.rang && <span className="texte-2 text-[17px] leading-[22px]">{l.rang}</span>}
+          </span>
+          {l.audio && <Rond label={l.enLecture ? "Mettre le brief en pause" : "Reprendre le brief"} onClick={() => lire("basculer")}>{l.enLecture ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" />}</Rond>}
+          {l.suite && <Rond label="Élément suivant" onClick={() => lire("suivant")}><FastForward size={24} fill="currentColor" /></Rond>}
+          <Rond label="Arrêter le brief" onClick={() => lire("arreter")}><X size={24} strokeWidth={1.75} /></Rond>
+        </div>
+      </Section>
+    );
+  return (
+    <Section titre="Daily Brief audio">
+      <div className="grid grid-cols-3 gap-3">
+        {([["fr", "Français"], ["en", "English"], ["es", "Español"]] as const).map(([id, nom]) => {
+          const rang = choix.indexOf(id);
+          return (
+            <button key={id} aria-pressed={rang >= 0} onClick={() => setChoix((c) => (rang >= 0 ? c.filter((x) => x !== id) : [...c, id]))} className={cx("appui panneau h-[60px] text-[18px] font-semibold", rang >= 0 && "!bg-white !text-encre")}>
+              {rang >= 0 ? `${rang + 1}. ` : ""}{nom}
+            </button>
+          );
+        })}
+      </div>
+      <button
+        disabled={!choix.length}
+        onClick={() => {
+          agir("briefs", choix.join(","), false);
+          setChoix([]);
+        }}
+        className="appui flex h-[60px] items-center justify-center gap-3 rounded-full bg-white text-[20px] font-semibold text-encre disabled:opacity-40"
+      >
+        <Play size={22} fill="currentColor" /> {choix.length ? "Écouter" : "Choisis dans l'ordre"}
+      </button>
+    </Section>
   );
 }
 
