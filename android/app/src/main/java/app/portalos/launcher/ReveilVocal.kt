@@ -206,40 +206,64 @@ object ReveilVocal {
     }
 
     /**
-     * Diagnostic : pour chaque réglage de micro, ce qu'il laisse passer pendant 8 s (niveau, part de silence
-     * numérique) et les mots du petit vocabulaire reconnus. Le Portal retire lui-même sa musique du son capté
-     * et ferme le micro quand personne ne parle. Aucun son n'est gardé. Résultats dans le journal.
+     * Diagnostic : pour chaque entrée micro, ce que chaque canal laisse passer pendant 4 s (niveau, part de silence
+     * numérique) et les mots du petit vocabulaire reconnus. Le Portal retire lui-même sa musique du son capté et
+     * ferme le micro quand personne ne parle ; on cherche une entrée qui y échappe. Aucun son n'est gardé.
      */
     @SuppressLint("MissingPermission")
     fun mesurer() {
         val m = modele ?: return
+        val ctx = appCtx ?: return
         Thread {
             remettreMicro()
-            for ((nom, src) in listOf("reconnaissance" to 6, "communication" to 7, "brut" to 9, "micro" to 1, "camescope" to 5, "scene" to 10)) runCatching {
-                val a = AudioRecord(src, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 96000)
-                if (a.state != AudioRecord.STATE_INITIALIZED) { a.release(); Log.i(TAG, "Mesure $nom : indisponible"); return@runCatching }
-                val rec = Recognizer(m, 16000f, grammaire()).apply { setWords(true) }
-                val t = ByteArray(3200)
-                var somme = 0.0; var n = 0L; var nuls = 0; var tours = 0
-                val mots = StringBuilder()
-                fun noter(j: String) {
-                    val l = JSONObject(j).optJSONArray("result") ?: return
-                    for (i in 0 until l.length()) l.getJSONObject(i).let { mots.append("${it.optString("word")}(${Math.round(it.optDouble("conf") * 100)}) ") }
-                    mots.append("/ ")
-                }
+            val entrees = (ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).getDevices(android.media.AudioManager.GET_DEVICES_INPUTS)
+            Log.i(TAG, "Entrées : " + entrees.joinToString { "${it.id}/type ${it.type}/${it.address}" })
+            val arriere = entrees.firstOrNull { it.address == "back" }
+            // nom, source, fréquence, masque de position (ou 0), masque d'index (ou 0), micro arrière
+            class Essai(val nom: String, val source: Int, val hz: Int, val position: Int, val index: Int, val dos: Boolean = false)
+            val stereo = AudioFormat.CHANNEL_IN_STEREO
+            val avantArriere = 0x30
+            for (e in listOf(
+                Essai("actuel", 6, 16000, AudioFormat.CHANNEL_IN_MONO, 0),
+                Essai("stéréo", 6, 32000, stereo, 0),
+                Essai("avant-arrière", 6, 32000, avantArriere, 0),
+                Essai("4 canaux 16k", 6, 16000, 0, 0xF),
+                Essai("4 canaux 32k", 6, 32000, 0, 0xF),
+                Essai("4 canaux 48k", 6, 48000, 0, 0xF),
+                Essai("4 canaux brut 48k", 9, 48000, 0, 0xF),
+                Essai("micro arrière", 6, 16000, AudioFormat.CHANNEL_IN_MONO, 0, true),
+                Essai("camescope arrière", 5, 16000, AudioFormat.CHANNEL_IN_MONO, 0, true),
+            )) runCatching {
+                val f = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(e.hz)
+                if (e.index != 0) f.setChannelIndexMask(e.index) else f.setChannelMask(e.position)
+                val a = AudioRecord.Builder().setAudioSource(e.source).setAudioFormat(f.build()).setBufferSizeInBytes(e.hz * 8).build()
+                if (e.dos) arriere?.let { a.preferredDevice = it }
+                val canaux = a.channelCount
+                val recs = List(canaux) { Recognizer(m, e.hz.toFloat(), grammaire()).apply { setWords(true) } }
+                val t = ShortArray(e.hz / 10 * canaux)
+                val somme = DoubleArray(canaux)
+                val nuls = IntArray(canaux)
+                var trames = 0L
                 a.startRecording()
-                repeat(80) {
-                    val lu = a.read(t, 0, t.size)
-                    if (lu <= 0) return@repeat
-                    tours++
-                    if ((0 until lu).all { k -> t[k] == 0.toByte() }) nuls++
-                    for (k in 0 until lu - 1 step 2) { val v = ((t[k + 1].toInt() shl 8) or (t[k].toInt() and 255)).toDouble(); somme += v * v; n++ }
-                    if (rec.acceptWaveForm(t, lu)) noter(rec.result)
+                repeat(40) {
+                    val lu = a.read(t, 0, t.size) / canaux
+                    trames += lu
+                    for (c in 0 until canaux) {
+                        val un = ShortArray(lu) { k -> t[k * canaux + c] }
+                        if (un.all { it == 0.toShort() }) nuls[c]++
+                        un.forEach { v -> somme[c] += v.toDouble() * v }
+                        recs[c].acceptWaveForm(un, lu)
+                    }
                 }
-                noter(rec.finalResult)
-                a.stop(); a.release(); rec.close()
-                Log.i(TAG, "Mesure $nom : ${Math.round(20 * Math.log10(Math.sqrt(somme / maxOf(1, n)) / 32768 + 1e-6))} dB, ${100 * nuls / maxOf(1, tours)} % muet, $mots")
-            }.onFailure { Log.w(TAG, "Mesure $nom", it) }
+                val route = a.routedDevice?.address
+                a.stop(); a.release()
+                Log.i(TAG, "Mesure ${e.nom} (route $route) : " + (0 until canaux).joinToString(" | ") { c ->
+                    val l = JSONObject(recs[c].finalResult).optJSONArray("result") ?: JSONArray()
+                    recs[c].close()
+                    "${Math.round(20 * Math.log10(Math.sqrt(somme[c] / maxOf(1, trames)) / 32768 + 1e-6))} dB ${100 * nuls[c] / 40} % muet " + (0 until l.length()).joinToString(" ") { k -> l.getJSONObject(k).let { "${it.optString("word")}(${Math.round(it.optDouble("conf") * 100)})" } }
+                })
+            }.onFailure { Log.i(TAG, "Mesure ${e.nom} : impossible ($it)") }
+            Log.i(TAG, "Mesure terminée")
             reprendre()
         }.start()
     }
