@@ -160,9 +160,12 @@ object ReveilVocal {
      * Règle mise au point sur un banc d'essai (plusieurs voix, au calme et par-dessus de la musique, 17 min de
      * Daily Brief audio, phrases pièges) : le préfixe et le nom sont collés, sans silence entre les deux.
      * Pour Muse, dont le nom se cache dans « musée » ou « musique », on relit aussi la phrase sans grammaire imposée.
+     * Avec de la musique, le Portal ferme son micro entre deux paroles et mange le « hey » en le rouvrant (mesuré
+     * depuis le canapé) : `ouverture` donne alors l'instant de cette réouverture, et le nom seul suffit s'il arrive
+     * juste après. Jamais pour Muse.
      * Renvoie le nom et l'instant (en secondes, dans l'extrait) où il se termine.
      */
-    private fun verifier(m: Model, extrait: ByteArray): Pair<String, Double>? {
+    private fun verifier(m: Model, extrait: ByteArray, ouverture: Double?): Pair<String, Double>? {
         val r = Recognizer(m, 16000f, grammaire())
         val entendus = try {
             r.setWords(true)
@@ -189,6 +192,15 @@ object ReveilVocal {
                 }
             }
             return nom to b.optDouble("end")
+        }
+        if (ouverture == null) return null
+        for (i in 0 until entendus.length()) {
+            val b = entendus.getJSONObject(i)
+            val nom = b.optString("word")
+            if (nom == "[unk]" || nom in PREFIXES) continue
+            // Premier mot connu après la réouverture : le nom, net et tout de suite, ou rien.
+            if (nom == "muse" || nom !in mots || b.optDouble("conf") < 0.8) return null
+            return if (b.optDouble("start") - ouverture in -0.3..0.7) nom to b.optDouble("end") else null
         }
         return null
     }
@@ -264,6 +276,11 @@ object ReveilVocal {
         val historique = java.io.ByteArrayOutputStream()
         /** Dixièmes de seconde à attendre avant de vérifier (le temps que le nom se termine) ; -1 = rien en vue. */
         var attente = -1
+        /** Tampons de silence numérique d'affilée, et octets reçus depuis la dernière réouverture du micro. */
+        var zeros = 0
+        var depuisOuverture = Int.MAX_VALUE / 2
+        val nomSeul = Regex("\\b(${mots.filter { it != "muse" }.joinToString("|") { Regex.escape(it) }})\\b")
+        val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
         var finCapture = 0L
         var relance = 0L
         try {
@@ -286,6 +303,12 @@ object ReveilVocal {
                     synchronized(suite) { if (suite.size() < 16000 * 2 * 10) suite.write(tampon, 0, n) }
                     continue
                 }
+                if ((0 until n).all { tampon[it] == 0.toByte() }) zeros++
+                else {
+                    if (zeros >= 3) depuisOuverture = 0
+                    zeros = 0
+                }
+                if (depuisOuverture < Int.MAX_VALUE / 2) depuisOuverture += n
                 historique.write(tampon, 0, n)
                 if (historique.size() > 16000 * 2 * 20) {
                     val garde = historique.toByteArray().let { it.copyOfRange(it.size - 16000 * 2 * 10, it.size) }
@@ -296,13 +319,14 @@ object ReveilVocal {
                 // qui ne vient jamais quand de la musique joue.
                 if (rec.acceptWaveForm(tampon, n)) rec.result
                 if (attente < 0) {
-                    if (candidat.containsMatchIn(JSONObject(rec.partialResult).optString("partial"))) attente = 3
+                    val partiel = JSONObject(rec.partialResult).optString("partial")
+                    if (candidat.containsMatchIn(partiel) || (depuisOuverture < EXTRAIT && nomSeul.containsMatchIn(partiel) && audio.isMusicActive)) attente = 3
                     continue
                 }
                 if (attente-- > 0) continue
                 val h = historique.toByteArray()
                 val extrait = h.copyOfRange(maxOf(0, h.size - EXTRAIT), h.size)
-                val reveil = verifier(m, extrait)
+                val reveil = verifier(m, extrait, if (depuisOuverture < extrait.size && audio.isMusicActive) (extrait.size - depuisOuverture) / 32000.0 else null)
                 rec.reset()
                 if (reveil == null) {
                     Log.i(TAG, "Candidat écarté")
