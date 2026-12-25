@@ -263,6 +263,9 @@ class PortalBridge(private val activity: Activity) {
     fun reveilDesactiver() = ReveilVocal.desactiver()
 
     @JavascriptInterface
+    fun reveilMesurer(): String = ReveilVocal.mesurer()
+
+    @JavascriptInterface
     fun reveilEtat(): String = ReveilVocal.etatJson()
 
     /** Ouvre le mode vocal de l'app Claude (action standard VOICE_COMMAND), sinon l'app. */

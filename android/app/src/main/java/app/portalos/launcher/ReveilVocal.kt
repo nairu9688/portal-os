@@ -26,6 +26,9 @@ import java.util.zip.ZipInputStream
 object ReveilVocal {
     private const val TAG = "PortalOS-Reveil"
     private const val MODELE_URL = "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip"
+    private const val SOURCE = MediaRecorder.AudioSource.VOICE_RECOGNITION
+    /** Durée réécoutée pour vérifier : 2,4 s. */
+    private const val EXTRAIT = 16000 * 2 * 24 / 10
     private const val MODELE_DOSSIER = "vosk-model-small-fr-0.22"
 
     private val tache = Executors.newSingleThreadExecutor()
@@ -147,19 +150,76 @@ object ReveilVocal {
     /** Les mots d'appel, obligatoires devant le nom : « hey Gemini », « ok Muse », « dis Gemini »… */
     private val PREFIXES = listOf("hey", "ok", "dis")
 
+    /** Mots proches de « muse » : s'ils sont là, ce n'était pas un appel. */
+    private val PIEGES = Regex("mus[ée]e|musiq|amus|m.us|chemis")
+
+    private fun grammaire() = JSONArray(mots + PREFIXES + "[unk]").toString()
+
     /**
-     * Règle de réveil, mise au point sur des phrases de test : un préfixe (hey, ok, dis) en tête de phrase,
-     * clairement entendu, immédiatement suivi du nom (« gemini » ou « muse »).
-     * Le nom seul, « musée », « musique » ou « la muse du poète » ne déclenchent rien.
-     * Renvoie le nom et l'instant (en secondes) où il se termine.
+     * Seconde écoute, sur les 2,4 dernières secondes, quand le flux croit avoir entendu « hey gemini ».
+     * Règle mise au point sur un banc d'essai (plusieurs voix, au calme et par-dessus de la musique, 17 min de
+     * Daily Brief audio, phrases pièges) : le préfixe et le nom sont collés, sans silence entre les deux.
+     * Pour Muse, dont le nom se cache dans « musée » ou « musique », on relit aussi la phrase sans grammaire imposée.
+     * Renvoie le nom et l'instant (en secondes, dans l'extrait) où il se termine.
      */
-    fun analyser(mots: JSONArray?): Pair<String, Double>? {
-        if (mots == null || mots.length() < 2) return null
-        val prefixe = mots.getJSONObject(0)
-        val nom = mots.getJSONObject(1)
-        if (prefixe.optString("word") !in PREFIXES || prefixe.optDouble("conf") < 0.9) return null
-        if (nom.optString("word") !in this.mots || nom.optDouble("conf") < 0.4) return null
-        return nom.optString("word") to nom.optDouble("end")
+    private fun verifier(m: Model, extrait: ByteArray): Pair<String, Double>? {
+        val r = Recognizer(m, 16000f, grammaire())
+        val entendus = try {
+            r.setWords(true)
+            r.acceptWaveForm(extrait, extrait.size)
+            JSONObject(r.finalResult).optJSONArray("result") ?: return null
+        } finally { r.close() }
+        for (i in entendus.length() - 2 downTo 0) {
+            val a = entendus.getJSONObject(i)
+            val b = entendus.getJSONObject(i + 1)
+            val nom = b.optString("word")
+            if (a.optString("word") !in PREFIXES || nom !in mots) continue
+            if (a.optDouble("conf") < 0.5 || b.optDouble("conf") < (if (nom == "muse") 0.8 else 0.5)) continue
+            if (b.optDouble("start") - a.optDouble("end") > 0.05) continue
+            if (nom == "muse") {
+                val libre = Recognizer(m, 16000f)
+                val texte = try {
+                    libre.acceptWaveForm(extrait, extrait.size)
+                    JSONObject(libre.finalResult).optString("text")
+                } finally { libre.close() }
+                if (PIEGES.containsMatchIn(texte)) {
+                    Log.i(TAG, "Écarté : ressemble à « $texte »")
+                    return null
+                }
+            }
+            return nom to b.optDouble("end")
+        }
+        return null
+    }
+
+    /**
+     * Mesure ce que chaque réglage de micro laisse passer de la musique jouée par le Portal (niveaux seulement,
+     * rien n'est gardé). Sert à choisir SOURCE.
+     */
+    @SuppressLint("MissingPermission")
+    fun mesurer(): String {
+        val res = JSONObject()
+        remettreMicro()
+        for ((nom, src) in listOf("reconnaissance" to MediaRecorder.AudioSource.VOICE_RECOGNITION, "communication" to MediaRecorder.AudioSource.VOICE_COMMUNICATION, "brut" to MediaRecorder.AudioSource.UNPROCESSED)) {
+            val a = AudioRecord(src, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 32000)
+            if (a.state != AudioRecord.STATE_INITIALIZED) { a.release(); res.put(nom, "indisponible"); continue }
+            val aec = if (nom == "communication" && android.media.audiofx.AcousticEchoCanceler.isAvailable()) android.media.audiofx.AcousticEchoCanceler.create(a.audioSessionId)?.apply { enabled = true } else null
+            a.startRecording()
+            val t = ShortArray(1600)
+            var somme = 0.0
+            var n = 0L
+            for (k in 0 until 45) {
+                val lu = a.read(t, 0, t.size)
+                if (k >= 15) for (i in 0 until lu) { somme += t[i].toDouble() * t[i]; n++ }
+            }
+            a.stop(); a.release()
+            res.put(nom, Math.round(200 * Math.log10(Math.sqrt(somme / maxOf(1, n)) / 32768 + 1e-6)) / 10.0)
+            res.put("$nom-aec", aec != null)
+            aec?.release()
+        }
+        reprendre()
+        Log.i(TAG, "Micro (dB) : $res")
+        return res.toString()
     }
 
     @SuppressLint("MissingPermission")
@@ -171,10 +231,10 @@ object ReveilVocal {
             return
         }
         val m = modele ?: return
-        val grammaire = JSONArray(mots + PREFIXES + "[unk]").toString()
-        val rec = Recognizer(m, 16000f, grammaire)
+        val rec = Recognizer(m, 16000f, grammaire())
+        val candidat = Regex("\\b(${PREFIXES.joinToString("|")}) (${mots.joinToString("|") { Regex.escape(it) }})\\b")
         val taille = maxOf(AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), 4096)
-        val micro = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, taille * 2)
+        val micro = AudioRecord(SOURCE, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, taille * 2)
         if (micro.state != AudioRecord.STATE_INITIALIZED) {
             emettre("erreur", JSONObject().put("message", "Micro occupé"))
             micro.release()
@@ -188,11 +248,11 @@ object ReveilVocal {
         val tampon = ByteArray(3200) // 100 ms
         synchronized(suite) { suite.reset() }
         capture = false
-        rec.setWords(true)
         // Tout l'audio passé au reconnaisseur depuis son démarrage (20 s au plus), pour retrouver la suite
         // de la phrase après le mot de réveil grâce à l'horodatage des mots.
         val historique = java.io.ByteArrayOutputStream()
-        var debutHistorique = 0L // en octets, depuis le démarrage du reconnaisseur
+        /** Dixièmes de seconde à attendre avant de vérifier (le temps que le nom se termine) ; -1 = rien en vue. */
+        var attente = -1
         var finCapture = 0L
         var relance = 0L
         try {
@@ -218,20 +278,28 @@ object ReveilVocal {
                 historique.write(tampon, 0, n)
                 if (historique.size() > 16000 * 2 * 20) {
                     val garde = historique.toByteArray().let { it.copyOfRange(it.size - 16000 * 2 * 10, it.size) }
-                    debutHistorique += historique.size() - garde.size
                     historique.reset()
                     historique.write(garde)
                 }
-                // On ne se fie qu'au résultat final d'une phrase : les résultats partiels voient « gemini » partout.
-                if (!rec.acceptWaveForm(tampon, n)) continue
-                val reveil = analyser(JSONObject(rec.result).optJSONArray("result")) ?: continue
+                // Le flux est lu au fur et à mesure : attendre la fin de la phrase, c'est attendre un silence,
+                // qui ne vient jamais quand de la musique joue.
+                if (rec.acceptWaveForm(tampon, n)) rec.result
+                if (attente < 0) {
+                    if (candidat.containsMatchIn(JSONObject(rec.partialResult).optString("partial"))) attente = 3
+                    continue
+                }
+                if (attente-- > 0) continue
+                val h = historique.toByteArray()
+                val extrait = h.copyOfRange(maxOf(0, h.size - EXTRAIT), h.size)
+                val reveil = verifier(m, extrait)
+                rec.reset()
+                if (reveil == null) continue
                 Log.i(TAG, "Mot de réveil entendu : ${reveil.first}")
-                // La suite de la phrase, déjà prononcée, vient de l'historique (après la fin du mot de réveil).
-                val depuis = ((reveil.second * 16000).toLong() * 2 - debutHistorique).coerceIn(0, historique.size().toLong()).toInt()
+                // La suite de la phrase, déjà prononcée, vient de l'extrait (après la fin du mot de réveil).
+                val depuis = ((reveil.second * 16000).toLong() * 2).coerceIn(0, extrait.size.toLong()).toInt()
                 synchronized(suite) {
                     suite.reset()
-                    val h = historique.toByteArray()
-                    suite.write(h, depuis, h.size - depuis)
+                    suite.write(extrait, depuis, extrait.size - depuis)
                 }
                 emettre("detecte", JSONObject().put("qui", reveil.first))
                 // Gemini prend la suite de la phrase ; pour Muse, on libère le micro (l'app Muse le prend).

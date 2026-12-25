@@ -37,7 +37,7 @@ object Planificateur {
             val jours = r.optJSONArray("jours")?.let { a -> (0 until a.length()).map { a.optInt(it) }.toSet() } ?: continue
             if (heure.size != 2) continue
             val (h, m) = heure
-            for (decalage in 0..7) {
+            for (decalage in 0..8) {
                 val c = (depuis.clone() as Calendar).apply {
                     add(Calendar.DAY_OF_YEAR, decalage)
                     set(Calendar.HOUR_OF_DAY, h)
@@ -47,10 +47,13 @@ object Planificateur {
                 }
                 // Calendar : dimanche = 1 … samedi = 7 → ISO : lundi = 1 … dimanche = 7
                 val iso = if (c.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) 7 else c.get(Calendar.DAY_OF_WEEK) - 1
-                if (c.timeInMillis > depuis.timeInMillis && iso in jours) {
-                    if (meilleure == null || c.timeInMillis < meilleure.second) meilleure = r.getString("id") to c.timeInMillis
-                    break
-                }
+                if (iso !in jours || c.timeInMillis <= depuis.timeInMillis) continue
+                // Réveil soleil : on se déclenche `avance` minutes plus tôt, pour le lever de soleil, puis une
+                // seconde fois à l'heure dite. L'interface ignore la seconde si tout va bien ; sinon, elle sonne.
+                val aube = c.timeInMillis - r.optInt("avance", 0) * 60_000L
+                val quand = if (aube > depuis.timeInMillis) aube else c.timeInMillis
+                if (meilleure == null || quand < meilleure.second) meilleure = r.getString("id") to quand
+                break
             }
         }
         return meilleure
@@ -79,6 +82,12 @@ class RecepteurRoutine : BroadcastReceiver() {
     override fun onReceive(contexte: Context, intent: Intent) {
         val id = intent.getStringExtra(Planificateur.EXTRA_ROUTINE) ?: return
         Log.i(MainActivity.TAG, "Routine déclenchée : $id")
+        // Écran éteint ou en veille Meta : un réveil doit quand même s'afficher.
+        @Suppress("DEPRECATION")
+        runCatching {
+            (contexte.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+                .newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "portalos:routine").acquire(60_000)
+        }
         contexte.startActivity(
             Intent(contexte, MainActivity::class.java)
                 .putExtra(Planificateur.EXTRA_ROUTINE, id)
