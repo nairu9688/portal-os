@@ -51,6 +51,19 @@ object ReveilVocal {
         EvenementsWeb.emettre("reveil", extra.put("etat", e).toString())
     }
 
+    /**
+     * État « confidentialité » du Portal (bouton micro/caméra sur l'appareil) : le système le diffuse dans un
+     * message persistant. Sert au diagnostic ; la preuve que le micro est coupé, c'est qu'il ne livre que des zéros.
+     */
+    private fun confidentialite(): String = runCatching {
+        val i = appCtx!!.registerReceiver(null, android.content.IntentFilter("android.intent.action.PRIVACY_CHANGE")) ?: return "inconnue"
+        @Suppress("DEPRECATION")
+        i.extras?.keySet()?.joinToString { "$it=${i.extras?.get(it)}" } ?: "sans détail"
+    }.getOrElse { "illisible ($it)" }
+
+    /** Déjà rouvert une fois pour ce silence : inutile d'insister. */
+    private var rouvert = false
+
     fun etatJson(): String = JSONObject().put("etat", etat).put("actif", actif).toString()
 
     /** Active le mot de réveil (`motsJson` : ["gemini"]). Télécharge le modèle la première fois. */
@@ -218,6 +231,7 @@ object ReveilVocal {
             aec?.release()
         }
         reprendre()
+        res.put("confidentialite", confidentialite())
         Log.i(TAG, "Micro (dB) : $res")
         return res.toString()
     }
@@ -245,7 +259,7 @@ object ReveilVocal {
         }
         ecoute = true
         micro.startRecording()
-        emettre("ecoute")
+        if (!rouvert) emettre("ecoute")
         val tampon = ByteArray(3200) // 100 ms
         synchronized(suite) { suite.reset() }
         capture = false
@@ -254,6 +268,8 @@ object ReveilVocal {
         val historique = java.io.ByteArrayOutputStream()
         /** Dixièmes de seconde à attendre avant de vérifier (le temps que le nom se termine) ; -1 = rien en vue. */
         var attente = -1
+        /** Dixièmes de seconde de silence numérique : le micro est coupé. */
+        var zeros = 0
         var finCapture = 0L
         var relance = 0L
         try {
@@ -266,6 +282,26 @@ object ReveilVocal {
                     break
                 }
                 if (n == 0) continue
+                if ((0 until n).all { tampon[it] == 0.toByte() }) {
+                    zeros++
+                    if (zeros == 30) {
+                        Log.w(TAG, "Micro muet (que des zéros). Confidentialité : ${confidentialite()}")
+                        emettre("muet")
+                    }
+                    // Au cas où ce soit le service audio qui s'est figé : on rouvre le micro, une seule fois.
+                    if (zeros == 200 && !rouvert) {
+                        rouvert = true
+                        relance = 200
+                        break
+                    }
+                } else {
+                    if (zeros >= 30) {
+                        Log.i(TAG, "Le micro entend de nouveau")
+                        emettre("ecoute")
+                    }
+                    zeros = 0
+                    rouvert = false
+                }
                 if (capture) {
                     // L'assistant n'est jamais venu prendre le micro (pas de réseau, pas de clé) : on se remet à écouter.
                     if (android.os.SystemClock.elapsedRealtime() > finCapture) {
