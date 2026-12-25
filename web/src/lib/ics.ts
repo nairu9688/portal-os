@@ -1,25 +1,36 @@
 import type { Evenement } from "./types";
 
+type Brut = Record<string, { valeur: string; params: string }>;
+
 /**
  * Lecteur iCalendar minimal : suffisant pour l'adresse secrète iCal de Google Agenda
  * (VEVENT, DTSTART/DTEND en UTC, en heure locale ou en date seule, RRULE hebdomadaire simple).
  */
 export function lireIcs(texte: string, depuis: Date, jusqua: Date): Evenement[] {
   const lignes = deplier(texte);
-  const out: Evenement[] = [];
-  let ev: Record<string, { valeur: string; params: string }> | null = null;
+  const bruts: Brut[] = [];
+  let ev: Brut | null = null;
   for (const ligne of lignes) {
     if (ligne === "BEGIN:VEVENT") ev = {};
     else if (ligne === "END:VEVENT") {
-      if (ev) out.push(...developper(ev, depuis, jusqua));
+      if (ev) bruts.push(ev);
       ev = null;
     } else if (ev) {
       const i = ligne.indexOf(":");
       if (i < 0) continue;
       const [nom, ...params] = ligne.slice(0, i).split(";");
-      ev[nom] = { valeur: ligne.slice(i + 1), params: params.join(";") };
+      const valeur = ligne.slice(i + 1);
+      // Google écrit une ligne EXDATE par date annulée (vacances, jours fériés) : on les garde toutes.
+      ev[nom] = { valeur: nom === "EXDATE" && ev.EXDATE ? ev.EXDATE.valeur + "," + valeur : valeur, params: params.join(";") };
     }
   }
+  // Une séance modifiée à part (déplacée, annulée) remplace celle de la série : on retire l'originale.
+  const remplacees = new Map<string, number[]>();
+  for (const b of bruts) {
+    const uid = b.UID?.valeur;
+    if (uid && b["RECURRENCE-ID"]) remplacees.set(uid, [...(remplacees.get(uid) ?? []), lireDate(b["RECURRENCE-ID"].valeur).date.getTime()]);
+  }
+  const out = bruts.flatMap((b) => developper(b, depuis, jusqua, remplacees.get(b.UID?.valeur ?? "") ?? []));
   return out.sort((a, b) => a.debut.getTime() - b.debut.getTime());
 }
 
@@ -43,7 +54,7 @@ function texteIcs(v = ""): string {
 
 const JOURS_RRULE = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
-function developper(ev: Record<string, { valeur: string; params: string }>, depuis: Date, jusqua: Date): Evenement[] {
+function developper(ev: Brut, depuis: Date, jusqua: Date, remplacees: number[]): Evenement[] {
   if (!ev.DTSTART) return [];
   if (ev.STATUS?.valeur === "CANCELLED") return [];
   const { date: debut, journee } = lireDate(ev.DTSTART.valeur);
@@ -62,9 +73,10 @@ function developper(ev: Record<string, { valeur: string; params: string }>, depu
   if (!rrule) return dans(debut) ? [{ id: uid, debut, fin, ...base }] : [];
 
   const regle = Object.fromEntries(rrule.split(";").map((p) => p.split("=")));
-  const exclus = new Set(
-    (ev.EXDATE?.valeur ?? "").split(",").filter(Boolean).map((v) => lireDate(v).date.getTime()),
-  );
+  const exclus = new Set([
+    ...(ev.EXDATE?.valeur ?? "").split(",").filter(Boolean).map((v) => lireDate(v).date.getTime()),
+    ...remplacees,
+  ]);
   const limite = regle.UNTIL ? lireDate(regle.UNTIL).date : null;
   const max = regle.COUNT ? Number(regle.COUNT) : Infinity;
   const pas = Number(regle.INTERVAL ?? 1);
