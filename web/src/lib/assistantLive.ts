@@ -591,7 +591,7 @@ export const NOMS_OUTILS = OUTILS.map((o) => o.name);
 /* ------------------------------------------------------------------ */
 
 export interface EtatReveil {
-  etat: "arrete" | "telechargement" | "ecoute" | "detecte" | "erreur" | "muet";
+  etat: "arrete" | "telechargement" | "ecoute" | "detecte" | "erreur";
   progression?: number;
   message?: string;
 }

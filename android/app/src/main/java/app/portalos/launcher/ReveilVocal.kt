@@ -51,19 +51,6 @@ object ReveilVocal {
         EvenementsWeb.emettre("reveil", extra.put("etat", e).toString())
     }
 
-    /**
-     * État « confidentialité » du Portal (bouton micro/caméra sur l'appareil) : le système le diffuse dans un
-     * message persistant. Sert au diagnostic ; la preuve que le micro est coupé, c'est qu'il ne livre que des zéros.
-     */
-    private fun confidentialite(): String = runCatching {
-        val i = appCtx!!.registerReceiver(null, android.content.IntentFilter("android.intent.action.PRIVACY_CHANGE")) ?: return "inconnue"
-        @Suppress("DEPRECATION")
-        i.extras?.keySet()?.joinToString { "$it=${i.extras?.get(it)}" } ?: "sans détail"
-    }.getOrElse { "illisible ($it)" }
-
-    /** Déjà rouvert une fois pour ce silence : inutile d'insister. */
-    private var rouvert = false
-
     fun etatJson(): String = JSONObject().put("etat", etat).put("actif", actif).toString()
 
     /** Active le mot de réveil (`motsJson` : ["gemini"]). Télécharge le modèle la première fois. */
@@ -182,6 +169,7 @@ object ReveilVocal {
             r.acceptWaveForm(extrait, extrait.size)
             JSONObject(r.finalResult).optJSONArray("result") ?: return null
         } finally { r.close() }
+        Log.i(TAG, "Vérification : " + (0 until entendus.length()).joinToString(" ") { k -> entendus.getJSONObject(k).let { "${it.optString("word")}(${Math.round(it.optDouble("conf") * 100)}, ${it.optDouble("start")}-${it.optDouble("end")})" } })
         for (i in entendus.length() - 2 downTo 0) {
             val a = entendus.getJSONObject(i)
             val b = entendus.getJSONObject(i + 1)
@@ -206,34 +194,42 @@ object ReveilVocal {
     }
 
     /**
-     * Mesure ce que chaque réglage de micro laisse passer de la musique jouée par le Portal (niveaux seulement,
-     * rien n'est gardé). Sert à choisir SOURCE.
+     * Diagnostic : pour chaque réglage de micro, ce qu'il laisse passer pendant 8 s (niveau, part de silence
+     * numérique) et les mots du petit vocabulaire reconnus. Le Portal retire lui-même sa musique du son capté
+     * et ferme le micro quand personne ne parle. Aucun son n'est gardé. Résultats dans le journal.
      */
     @SuppressLint("MissingPermission")
-    fun mesurer(): String {
-        val res = JSONObject()
-        remettreMicro()
-        for ((nom, src) in listOf("reconnaissance" to MediaRecorder.AudioSource.VOICE_RECOGNITION, "communication" to MediaRecorder.AudioSource.VOICE_COMMUNICATION, "brut" to MediaRecorder.AudioSource.UNPROCESSED)) {
-            val a = AudioRecord(src, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 32000)
-            if (a.state != AudioRecord.STATE_INITIALIZED) { a.release(); res.put(nom, "indisponible"); continue }
-            val aec = if (nom == "communication" && android.media.audiofx.AcousticEchoCanceler.isAvailable()) android.media.audiofx.AcousticEchoCanceler.create(a.audioSessionId)?.apply { enabled = true } else null
-            a.startRecording()
-            val t = ShortArray(1600)
-            var somme = 0.0
-            var n = 0L
-            for (k in 0 until 45) {
-                val lu = a.read(t, 0, t.size)
-                if (k >= 15) for (i in 0 until lu) { somme += t[i].toDouble() * t[i]; n++ }
-            }
-            a.stop(); a.release()
-            res.put(nom, Math.round(200 * Math.log10(Math.sqrt(somme / maxOf(1, n)) / 32768 + 1e-6)) / 10.0)
-            res.put("$nom-aec", aec != null)
-            aec?.release()
-        }
-        reprendre()
-        res.put("confidentialite", confidentialite())
-        Log.i(TAG, "Micro (dB) : $res")
-        return res.toString()
+    fun mesurer() {
+        val m = modele ?: return
+        Thread {
+            remettreMicro()
+            for ((nom, src) in listOf("reconnaissance" to 6, "communication" to 7, "brut" to 9, "micro" to 1, "camescope" to 5, "scene" to 10)) runCatching {
+                val a = AudioRecord(src, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 96000)
+                if (a.state != AudioRecord.STATE_INITIALIZED) { a.release(); Log.i(TAG, "Mesure $nom : indisponible"); return@runCatching }
+                val rec = Recognizer(m, 16000f, grammaire()).apply { setWords(true) }
+                val t = ByteArray(3200)
+                var somme = 0.0; var n = 0L; var nuls = 0; var tours = 0
+                val mots = StringBuilder()
+                fun noter(j: String) {
+                    val l = JSONObject(j).optJSONArray("result") ?: return
+                    for (i in 0 until l.length()) l.getJSONObject(i).let { mots.append("${it.optString("word")}(${Math.round(it.optDouble("conf") * 100)}) ") }
+                    mots.append("/ ")
+                }
+                a.startRecording()
+                repeat(80) {
+                    val lu = a.read(t, 0, t.size)
+                    if (lu <= 0) return@repeat
+                    tours++
+                    if ((0 until lu).all { k -> t[k] == 0.toByte() }) nuls++
+                    for (k in 0 until lu - 1 step 2) { val v = ((t[k + 1].toInt() shl 8) or (t[k].toInt() and 255)).toDouble(); somme += v * v; n++ }
+                    if (rec.acceptWaveForm(t, lu)) noter(rec.result)
+                }
+                noter(rec.finalResult)
+                a.stop(); a.release(); rec.close()
+                Log.i(TAG, "Mesure $nom : ${Math.round(20 * Math.log10(Math.sqrt(somme / maxOf(1, n)) / 32768 + 1e-6))} dB, ${100 * nuls / maxOf(1, tours)} % muet, $mots")
+            }.onFailure { Log.w(TAG, "Mesure $nom", it) }
+            reprendre()
+        }.start()
     }
 
     @SuppressLint("MissingPermission")
@@ -259,7 +255,7 @@ object ReveilVocal {
         }
         ecoute = true
         micro.startRecording()
-        if (!rouvert) emettre("ecoute")
+        emettre("ecoute")
         val tampon = ByteArray(3200) // 100 ms
         synchronized(suite) { suite.reset() }
         capture = false
@@ -268,8 +264,6 @@ object ReveilVocal {
         val historique = java.io.ByteArrayOutputStream()
         /** Dixièmes de seconde à attendre avant de vérifier (le temps que le nom se termine) ; -1 = rien en vue. */
         var attente = -1
-        /** Dixièmes de seconde de silence numérique : le micro est coupé. */
-        var zeros = 0
         var finCapture = 0L
         var relance = 0L
         try {
@@ -282,26 +276,6 @@ object ReveilVocal {
                     break
                 }
                 if (n == 0) continue
-                if ((0 until n).all { tampon[it] == 0.toByte() }) {
-                    zeros++
-                    if (zeros == 30) {
-                        Log.w(TAG, "Micro muet (que des zéros). Confidentialité : ${confidentialite()}")
-                        emettre("muet")
-                    }
-                    // Au cas où ce soit le service audio qui s'est figé : on rouvre le micro, une seule fois.
-                    if (zeros == 200 && !rouvert) {
-                        rouvert = true
-                        relance = 200
-                        break
-                    }
-                } else {
-                    if (zeros >= 30) {
-                        Log.i(TAG, "Le micro entend de nouveau")
-                        emettre("ecoute")
-                    }
-                    zeros = 0
-                    rouvert = false
-                }
                 if (capture) {
                     // L'assistant n'est jamais venu prendre le micro (pas de réseau, pas de clé) : on se remet à écouter.
                     if (android.os.SystemClock.elapsedRealtime() > finCapture) {
@@ -330,7 +304,10 @@ object ReveilVocal {
                 val extrait = h.copyOfRange(maxOf(0, h.size - EXTRAIT), h.size)
                 val reveil = verifier(m, extrait)
                 rec.reset()
-                if (reveil == null) continue
+                if (reveil == null) {
+                    Log.i(TAG, "Candidat écarté")
+                    continue
+                }
                 Log.i(TAG, "Mot de réveil entendu : ${reveil.first}")
                 // La suite de la phrase, déjà prononcée, vient de l'extrait (après la fin du mot de réveil).
                 val depuis = ((reveil.second * 16000).toLong() * 2).coerceIn(0, extrait.size.toLong()).toInt()

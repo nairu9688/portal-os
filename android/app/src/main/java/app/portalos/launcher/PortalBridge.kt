@@ -263,7 +263,7 @@ class PortalBridge(private val activity: Activity) {
     fun reveilDesactiver() = ReveilVocal.desactiver()
 
     @JavascriptInterface
-    fun reveilMesurer(): String = ReveilVocal.mesurer()
+    fun reveilMesurer() = ReveilVocal.mesurer()
 
     @JavascriptInterface
     fun reveilEtat(): String = ReveilVocal.etatJson()

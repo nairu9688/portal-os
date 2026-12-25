@@ -176,7 +176,8 @@ function monterVolume(cible: number) {
   let v = 1;
   bridge.setVolume(v);
   montee = window.setInterval(() => {
-    if (v >= fin) return clearInterval(montee);
+    // Réglé à la main entre-temps : on n'insiste pas.
+    if (v >= fin || (bridge.controles()?.volume ?? v) !== v) return clearInterval(montee);
     bridge.setVolume(++v);
   }, 60_000 / fin);
 }

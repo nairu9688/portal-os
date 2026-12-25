@@ -669,8 +669,6 @@ function libelleReveil(e: EtatReveil): string {
     case "ecoute":
     case "detecte":
       return "Dis « hey Gemini » ou « hey Muse ». À l'écoute, sur le Portal seulement : rien ne part sur Internet";
-    case "muet":
-      return "Le micro du Portal est coupé : réactive-le avec le bouton sur l'appareil";
     case "erreur":
       return `Dis « hey Gemini » ou « hey Muse ». Indisponible : ${e.message ?? "erreur"}`;
     default:

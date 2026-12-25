@@ -1,5 +1,5 @@
-import { ArrowLeftRight, MicOff, Moon, Pause, Play, Settings } from "lucide-react";
-import { minuteurs as minuteursEnCours, ouvrirAssistant, reveil } from "../lib/assistantLive";
+import { ArrowLeftRight, Moon, Pause, Play, Settings } from "lucide-react";
+import { minuteurs as minuteursEnCours, ouvrirAssistant } from "../lib/assistantLive";
 import { EtoileMini, MinuteursActifs, minuteursFinis } from "./AssistantPleinEcran";
 import { bridge } from "../lib/bridge";
 import { activerNuit, aller, navigation, reglages, scene } from "../lib/etat";
@@ -20,7 +20,6 @@ export function BarreHaut() {
   const termines = minuteursFinis.use();
   const { ecran } = navigation.use();
   const { portrait } = scene.use();
-  const muet = reveil.use().etat === "muet";
   return (
     <div className="flex h-[56px] flex-none items-center justify-between px-2" data-testid="barre-haut">
       {minuteurs.length || termines.length ? <MinuteursActifs /> : <span className="text-[20px] font-semibold leading-[26px]">{dateLongue(maintenant)}</span>}
@@ -44,12 +43,12 @@ export function BarreHaut() {
         )}
         <button
           data-testid="ouvrir-assistant"
-          aria-label={muet ? "Micro du Portal coupé" : `Parler à ${assistantNom}`}
+          aria-label={`Parler à ${assistantNom}`}
           onClick={ouvrirAssistant}
           className="capsule appui flex h-[52px] min-w-[52px] items-center justify-center gap-2 px-5 text-[17px] font-semibold portrait:px-0"
         >
-          {muet ? <MicOff size={22} strokeWidth={1.75} className="text-[#FFB4A8]" /> : <EtoileMini />}
-          <span className="portrait:hidden">{muet ? "Micro coupé" : assistantNom}</span>
+          <EtoileMini />
+          <span className="portrait:hidden">{assistantNom}</span>
         </button>
         <button
           data-testid="interface-portal"
